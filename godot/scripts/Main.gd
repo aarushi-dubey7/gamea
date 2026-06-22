@@ -5,6 +5,8 @@ const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd
 
 const SPORT_TENNIS := "tennis"
 const SPORT_VOLLEYBALL := "volleyball"
+const QR_POSE_ENDPOINT_PATH := "res://assets/qr/pose_server_ws.png"
+const QR_CAMERA_QA_PATH := "res://assets/qr/camera_pairing_qa.png"
 
 @onready var pose_client: Node = $PoseClient
 @onready var game_config: Node = $GameConfig
@@ -121,6 +123,63 @@ func _build_shell_ui() -> void:
 	_status_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_badge.add_theme_font_size_override("font_size", 16)
 	layout.add_child(_status_badge)
+
+	_build_qr_panel()
+
+
+func _build_qr_panel() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "QrPanel"
+	panel.anchor_left = 0.58
+	panel.anchor_top = 0.12
+	panel.anchor_right = 0.94
+	panel.anchor_bottom = 0.84
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.94, 0.96, 0.88, 0.9), Color(0.08, 0.12, 0.16, 0.85)))
+	shell_root.add_child(panel)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 14)
+	panel.add_child(layout)
+
+	var title := Label.new()
+	title.text = "Setup QR Codes"
+	title.add_theme_color_override("font_color", Color(0.04, 0.07, 0.09))
+	title.add_theme_font_size_override("font_size", 28)
+	layout.add_child(title)
+
+	_add_qr_item(layout, "Pose server", "ws://127.0.0.1:8765", QR_POSE_ENDPOINT_PATH)
+	_add_qr_item(layout, "Camera QA", "Pairing checklist", QR_CAMERA_QA_PATH)
+
+
+func _add_qr_item(parent: Node, title: String, subtitle: String, texture_path: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+
+	var qr := TextureRect.new()
+	qr.custom_minimum_size = Vector2(136, 136)
+	qr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	qr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	qr.texture = _load_png_texture(texture_path)
+	row.add_child(qr)
+
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 4)
+	row.add_child(copy)
+
+	var title_label := Label.new()
+	title_label.text = title
+	title_label.add_theme_color_override("font_color", Color(0.04, 0.07, 0.09))
+	title_label.add_theme_font_size_override("font_size", 20)
+	copy.add_child(title_label)
+
+	var subtitle_label := Label.new()
+	subtitle_label.text = subtitle
+	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle_label.add_theme_color_override("font_color", Color(0.16, 0.2, 0.22))
+	subtitle_label.add_theme_font_size_override("font_size", 16)
+	copy.add_child(subtitle_label)
 
 
 func _section_label(text: String) -> Label:
@@ -321,6 +380,16 @@ func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:
 	style.content_margin_top = 24
 	style.content_margin_bottom = 24
 	return style
+
+
+func _load_png_texture(texture_path: String) -> Texture2D:
+	var image := Image.new()
+	if not FileAccess.file_exists(texture_path):
+		return ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var bytes := FileAccess.get_file_as_bytes(texture_path)
+	if image.load_png_from_buffer(bytes) != OK:
+		return ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	return ImageTexture.create_from_image(image)
 
 
 func _material(color: Color) -> StandardMaterial3D:

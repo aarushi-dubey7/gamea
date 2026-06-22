@@ -53,6 +53,7 @@ var _hud_ai_point_label: Label
 var _hud_serve_label: Label
 var _hud_hint_label: Label
 var _hud_rule_label: Label
+var _hud_controls_label: Label
 var _rule_pill: PanelContainer
 var _rule_pill_label: Label
 var _feedback_toast: PanelContainer
@@ -1149,7 +1150,7 @@ func _build_feedback_toast() -> void:
 	_feedback_toast.anchor_top = 1.0
 	_feedback_toast.anchor_right = 1.0
 	_feedback_toast.anchor_bottom = 1.0
-	_feedback_toast.offset_left = -300.0
+	_feedback_toast.offset_left = -360.0
 	_feedback_toast.offset_top = -118.0
 	_feedback_toast.offset_right = -28.0
 	_feedback_toast.offset_bottom = -28.0
@@ -1182,6 +1183,7 @@ func _build_feedback_toast() -> void:
 
 	_feedback_body = Label.new()
 	_feedback_body.text = "Great shot!"
+	_feedback_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback_body.add_theme_font_size_override("font_size", 14)
 	_feedback_body.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0))
 	copy.add_child(_feedback_body)
@@ -1395,8 +1397,21 @@ func _set_match_paused(paused: bool) -> void:
 	_match_paused = paused
 	if _pause_overlay != null:
 		_pause_overlay.visible = paused
+	_set_game_hud_visible(not paused)
 	if _active_game != null:
 		_active_game.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+
+
+func _set_game_hud_visible(visible: bool) -> void:
+	if shell_layer.visible or (_results_overlay != null and _results_overlay.visible):
+		visible = false
+	status_panel.visible = visible
+	if _hud_actions != null:
+		_hud_actions.visible = visible
+	if _rule_pill != null:
+		_rule_pill.visible = visible
+	if _feedback_toast != null and not visible:
+		_feedback_toast.visible = false
 
 
 func _reset_match_ui_state() -> void:

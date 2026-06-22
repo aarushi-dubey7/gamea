@@ -59,6 +59,16 @@ Start the webcam pose server directly:
 .conda-env/bin/python -m pose_server.main --source camera --camera-index 0
 ```
 
+Inspect camera routing or run two-player camera modes:
+
+```sh
+.conda-env/bin/python -m pose_server.main --list-cameras
+.conda-env/bin/python -m pose_server.main --source camera --players p1,p2 --camera-mode auto --print-camera-routing
+.conda-env/bin/python -m pose_server.main --source camera --camera-mode two-camera --players p1,p2 --p1-camera 0 --p2-camera 1
+```
+
+The full Godot WebSocket contract for routed gesture and debug pose events is in [pose_server/README.md](./pose_server/README.md).
+
 Open the Godot project:
 
 ```sh

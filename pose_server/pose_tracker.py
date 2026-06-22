@@ -38,6 +38,7 @@ class PoseTracker:
         model_complexity: int = 1,
         min_detection_confidence: float = 0.55,
         min_tracking_confidence: float = 0.55,
+        max_poses: int = 1,
     ) -> None:
         import mediapipe as mp
 
@@ -46,6 +47,7 @@ class PoseTracker:
         self._task_landmarker = None
         self._last_timestamp: float | None = None
         self._last_video_timestamp_ms = 0
+        self.max_poses = max(1, int(max_poses))
 
         if hasattr(mp, "solutions") and hasattr(mp.solutions, "pose"):
             self._legacy_pose = mp.solutions.pose.Pose(
@@ -63,7 +65,7 @@ class PoseTracker:
         options = vision.PoseLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(model_path)),
             running_mode=vision.RunningMode.VIDEO,
-            num_poses=1,
+            num_poses=self.max_poses,
             min_pose_detection_confidence=min_detection_confidence,
             min_pose_presence_confidence=min_detection_confidence,
             min_tracking_confidence=min_tracking_confidence,
@@ -72,43 +74,61 @@ class PoseTracker:
         self._task_landmarker = vision.PoseLandmarker.create_from_options(options)
 
     def process(self, frame_bgr) -> PoseFrame | None:
+        pose_frames = self.process_all(frame_bgr)
+        if not pose_frames:
+            return None
+        return pose_frames[0]
+
+    def process_all(self, frame_bgr) -> list[PoseFrame]:
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
         now = monotonic()
+        fps = self._frame_fps(now)
 
         if self._legacy_pose is not None:
             result = self._legacy_pose.process(rgb)
             if not result.pose_landmarks:
-                return None
+                return []
             source = result.pose_landmarks.landmark
+            world_source = None
+            if getattr(result, "pose_world_landmarks", None):
+                world_source = result.pose_world_landmarks.landmark
+            return [self._pose_frame(source, now, fps=fps, world_source=world_source)]
         else:
             timestamp_ms = max(int(now * 1000), self._last_video_timestamp_ms + 1)
             self._last_video_timestamp_ms = timestamp_ms
             image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
             result = self._task_landmarker.detect_for_video(image, timestamp_ms)
             if not result.pose_landmarks:
-                return None
-            source = result.pose_landmarks[0]
+                return []
+            world_sources = getattr(result, "pose_world_landmarks", None) or []
+            pose_frames: list[PoseFrame] = []
+            for index, source in enumerate(result.pose_landmarks[: self.max_poses]):
+                world_source = world_sources[index] if index < len(world_sources) else None
+                pose_frames.append(self._pose_frame(source, now, fps=fps, world_source=world_source))
+            return pose_frames
 
-        pose_frame = self._pose_frame(source, now)
-        return pose_frame
-
-    def _pose_frame(self, source, now: float) -> PoseFrame:
+    def _frame_fps(self, now: float) -> float:
         fps = 0.0
         if self._last_timestamp is not None:
             elapsed = max(now - self._last_timestamp, 0.0001)
             fps = 1.0 / elapsed
         self._last_timestamp = now
+        return fps
 
-        landmarks = {
-            name: LandmarkPoint(
+    def _pose_frame(self, source, now: float, *, fps: float, world_source=None) -> PoseFrame:
+        landmarks = {}
+        for name, index in LANDMARK_NAMES.items():
+            world = world_source[index] if world_source is not None and index < len(world_source) else None
+            landmarks[name] = LandmarkPoint(
                 x=source[index].x,
                 y=source[index].y,
                 z=source[index].z,
                 visibility=float(getattr(source[index], "visibility", 1.0) or 0.0),
+                world_x=float(world.x) if world is not None else None,
+                world_y=float(world.y) if world is not None else None,
+                world_z=float(world.z) if world is not None else None,
             )
-            for name, index in LANDMARK_NAMES.items()
-        }
         return PoseFrame(landmarks=landmarks, timestamp=now, fps=fps)
 
     def close(self) -> None:

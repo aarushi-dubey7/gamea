@@ -1,3 +1,7 @@
+import asyncio
+
+from pose_server.camera_pairing import CameraAssignment, build_camera_assignments, parse_players
+from pose_server.camera_pose_source import CameraPoseEventSource
 from pose_server.camera_devices import choose_camera, diagnose_camera_capture, list_available_cameras
 from pose_server.events import GestureEvent
 from pose_server.landmarks import LandmarkPoint, PoseFrame
@@ -49,6 +53,41 @@ def test_camera_helpers_choose_default_or_first_available() -> None:
     assert list_available_cameras(max_index=4, capture_factory=_capture_factory({1, 3})) == [1, 3]
     assert choose_camera(3, max_index=4, capture_factory=_capture_factory({1, 3})) == 3
     assert choose_camera(0, max_index=4, capture_factory=_capture_factory({1, 3})) == 1
+
+
+def test_auto_camera_pairing_uses_two_cameras_for_two_players() -> None:
+    assignments = build_camera_assignments(
+        mode="auto",
+        default_camera=0,
+        players=parse_players("p1,p2"),
+        available_cameras=(2, 4),
+    )
+
+    assert assignments == (
+        CameraAssignment(2, ("p1",), shared=False),
+        CameraAssignment(4, ("p2",), shared=False),
+    )
+
+
+def test_auto_camera_pairing_shares_one_camera_for_two_players() -> None:
+    assignments = build_camera_assignments(
+        mode="auto",
+        default_camera=0,
+        players=parse_players("p1,p2"),
+        available_cameras=(3,),
+    )
+
+    assert assignments == (CameraAssignment(3, ("p1", "p2"), shared=True),)
+
+
+def test_explicit_camera_assignments_group_shared_camera() -> None:
+    assignments = build_camera_assignments(
+        mode="auto",
+        default_camera=0,
+        assignment_args=("p1=1", "p2=1"),
+    )
+
+    assert assignments == (CameraAssignment(1, ("p1", "p2"), shared=True),)
 
 
 def test_camera_diagnostic_reports_open_failure() -> None:
@@ -162,10 +201,89 @@ def test_right_hand_confidence_rewards_clear_visible_swings() -> None:
 
 
 def test_debug_pose_event_shape() -> None:
-    event = debug_pose_event(_pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=12.0))
+    event = debug_pose_event(
+        _pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=12.0, world=True),
+        player_id="p1",
+        camera_id="camera_0",
+        camera_index=0,
+        pose_index=0,
+        shared_camera=False,
+        metrics={"speed": 1.5},
+    )
 
     assert event["type"] == "debug_pose"
-    assert event["right_wrist"] is not None
+    assert event["schema_version"] == 2
+    assert event["player_id"] == "p1"
+    assert event["camera_id"] == "camera_0"
+    assert event["landmarks"]["right_wrist"]["world"] is not None
+    assert event["metrics"]["speed"] == 1.5
+
+
+def test_camera_pose_source_routes_debug_events_to_players() -> None:
+    async def run() -> tuple[dict[str, object], dict[str, object]]:
+        source = CameraPoseEventSource(
+            default_camera=0,
+            select_camera=False,
+            stream_debug_pose=True,
+            camera_assignments=(CameraAssignment(5, ("p1", "p2"), shared=True),),
+        )
+        detectors = {
+            "p1": RightHandTennisGestureDetector(),
+            "p2": RightHandTennisGestureDetector(),
+        }
+        await source._route_pose_frames(
+            CameraAssignment(5, ("p1", "p2"), shared=True),
+            [
+                _pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=12.0),
+                _pose_frame(wrist_x=0.45, wrist_y=0.50, timestamp=12.0),
+            ],
+            detectors,
+        )
+        return await source.next_event(), await source.next_event()
+
+    first, second = asyncio.run(run())
+
+    assert first["type"] == "debug_pose"
+    assert first["player_id"] == "p1"
+    assert first["camera_id"] == "camera_5"
+    assert first["shared_camera"] is True
+    assert second["player_id"] == "p2"
+
+
+def test_camera_pose_source_routes_gestures_with_camera_context() -> None:
+    async def run() -> dict[str, object]:
+        source = CameraPoseEventSource(
+            default_camera=0,
+            select_camera=False,
+            stream_debug_pose=False,
+            camera_assignments=(CameraAssignment(2, ("p1",), shared=False),),
+        )
+        detectors = {"p1": RightHandTennisGestureDetector(cooldown_seconds=0.0)}
+        assignment = CameraAssignment(2, ("p1",), shared=False)
+        await source._route_pose_frames(
+            assignment,
+            [_pose_frame(wrist_x=0.70, wrist_y=0.50, timestamp=10.0)],
+            detectors,
+        )
+        await source._route_pose_frames(
+            assignment,
+            [_pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=10.06)],
+            detectors,
+        )
+        await source._route_pose_frames(
+            assignment,
+            [_pose_frame(wrist_x=0.40, wrist_y=0.50, timestamp=10.12)],
+            detectors,
+        )
+        return await source.next_event()
+
+    event = asyncio.run(run())
+
+    assert event["type"] == "gesture"
+    assert event["gesture"] == "forehand"
+    assert event["player_id"] == "p1"
+    assert event["camera_id"] == "camera_2"
+    assert event["camera_index"] == 2
 
 
 def _pose_frame(
@@ -175,14 +293,16 @@ def _pose_frame(
     *,
     elbow_y: float = 0.48,
     visibility: float = 0.95,
+    world: bool = False,
 ) -> PoseFrame:
+    world_args = (0.1, 0.2, 0.3) if world else (None, None, None)
     return PoseFrame(
         landmarks={
-            "right_wrist": LandmarkPoint(wrist_x, wrist_y, -0.1, visibility),
-            "right_elbow": LandmarkPoint(0.62, elbow_y, -0.1, visibility),
-            "right_shoulder": LandmarkPoint(0.62, 0.36, -0.1, visibility),
-            "left_shoulder": LandmarkPoint(0.38, 0.36, -0.1, visibility),
-            "right_hip": LandmarkPoint(0.58, 0.70, -0.1, visibility),
+            "right_wrist": LandmarkPoint(wrist_x, wrist_y, -0.1, visibility, *world_args),
+            "right_elbow": LandmarkPoint(0.62, elbow_y, -0.1, visibility, *world_args),
+            "right_shoulder": LandmarkPoint(0.62, 0.36, -0.1, visibility, *world_args),
+            "left_shoulder": LandmarkPoint(0.38, 0.36, -0.1, visibility, *world_args),
+            "right_hip": LandmarkPoint(0.58, 0.70, -0.1, visibility, *world_args),
         },
         timestamp=timestamp,
         fps=30.0,

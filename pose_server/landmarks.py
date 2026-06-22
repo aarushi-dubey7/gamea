@@ -9,6 +9,9 @@ class LandmarkPoint:
     y: float
     z: float
     visibility: float = 1.0
+    world_x: float | None = None
+    world_y: float | None = None
+    world_z: float | None = None
 
 
 @dataclass(frozen=True)
@@ -19,4 +22,3 @@ class PoseFrame:
 
     def point(self, name: str) -> LandmarkPoint | None:
         return self.landmarks.get(name)
-

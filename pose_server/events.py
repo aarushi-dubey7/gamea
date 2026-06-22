@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from time import monotonic
+
+
+@dataclass(frozen=True)
+class GestureEvent:
+    type: str
+    sport: str
+    gesture: str
+    phase: str
+    hand: str
+    power: float
+    direction: float
+    confidence: float
+    timestamp: float
+
+    @classmethod
+    def tennis(
+        cls,
+        gesture: str,
+        *,
+        hand: str = "right",
+        power: float = 0.75,
+        direction: float = 0.0,
+        confidence: float = 1.0,
+    ) -> "GestureEvent":
+        return cls(
+            type="gesture",
+            sport="tennis",
+            gesture=gesture,
+            phase="completed",
+            hand=hand,
+            power=max(0.0, min(1.0, power)),
+            direction=max(-1.0, min(1.0, direction)),
+            confidence=max(0.0, min(1.0, confidence)),
+            timestamp=monotonic(),
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+def status_event(status: str) -> dict[str, object]:
+    return {
+        "type": "status",
+        "status": status,
+        "server_time": monotonic(),
+    }
+

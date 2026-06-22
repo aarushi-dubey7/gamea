@@ -1,0 +1,44 @@
+{
+  "sports": {
+    "enabled": ["tennis", "volleyball"],
+    "default": "tennis"
+  },
+  "player": {
+    "expected_posture": "standing",
+    "allow_seated": true,
+    "dominant_hand": "right"
+  },
+  "scoring": {
+    "mode": "arcade",
+    "points_to_win": 7,
+    "win_by_two": false
+  },
+  "camera": {
+    "selection": "user_select",
+    "default_index": 0,
+    "stream_debug_pose_to_godot": true
+  },
+  "multiplayer": {
+    "single_player_vs_ai": true,
+    "two_player": true,
+    "split_screen": "vertical",
+    "same_team_volleyball": true
+  },
+  "volleyball": {
+    "format": "2v2",
+    "single_player_team": "player_plus_ai_teammate",
+    "two_player_team": "players_same_team"
+  },
+  "visual_style": "low_poly_arcade",
+  "physics": {
+    "godot_builtin_physics": true,
+    "intent_based_hits": true
+  },
+  "minimum_hardware_target": {
+    "cpu": "Apple M1 or comparable recent laptop CPU",
+    "memory_gb": 8,
+    "camera": "720p webcam at 30 FPS",
+    "performance_goal": "Godot 60 FPS with Python pose tracking at 20 FPS or better"
+  }
+}
+

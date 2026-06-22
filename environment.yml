@@ -1,0 +1,13 @@
+name: motion-sports
+channels:
+  - defaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - opencv-python
+      - mediapipe
+      - numpy
+      - websockets
+      - pytest
+

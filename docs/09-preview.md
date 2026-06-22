@@ -20,6 +20,8 @@ scripts/run_godot.sh
 
 The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch.
 
+Launching a sport hides the selector-stage podium/backdrop meshes so the live court reads cleanly. The tennis court uses flat service panels, white court lines, a simple net, primitive player avatars, and subtle bracket-style landing guides instead of bright target blocks.
+
 Keyboard controls work in the launched tennis prototype without webcam input:
 
 ```text

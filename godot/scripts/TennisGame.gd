@@ -16,6 +16,7 @@ const COLOR_SERVICE_BOX := Color(0.1, 0.6, 0.4)
 const COLOR_OUTER_FLOOR := Color(0.17, 0.5, 0.68)
 const COLOR_SKY_SHADOW := Color(0.07, 0.22, 0.28)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
+const COLOR_TARGET_DECAL := Color(0.9, 0.96, 0.68, 0.38)
 const COLOR_NET := Color(0.07, 0.08, 0.1, 0.58)
 const COLOR_PLAYER := Color(0.12, 0.47, 0.95)
 const COLOR_AI := Color(0.95, 0.24, 0.16)
@@ -285,25 +286,31 @@ func _build_court() -> void:
 	_add_box("OuterFloor", Vector3(15.0, 0.06, 25.0), Vector3.ZERO, COLOR_OUTER_FLOOR)
 	_add_box("ArenaShadow", Vector3(13.0, 0.02, 22.2), Vector3(0, 0.04, 0), COLOR_SKY_SHADOW, false)
 	_add_box("Court", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3.ZERO, COLOR_COURT)
-	_add_box("PlayerServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, 2.25), COLOR_SERVICE_BOX, false)
-	_add_box("AIServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, -2.25), COLOR_SERVICE_BOX, false)
+	var service_panel_width := (COURT_WIDTH - 1.0) * 0.5
+	var service_panel_x := service_panel_width * 0.5
+	_add_box("PlayerLeftServicePanel", Vector3(service_panel_width, 0.025, 4.2), Vector3(-service_panel_x, 0.08, 2.25), COLOR_SERVICE_BOX, false)
+	_add_box("PlayerRightServicePanel", Vector3(service_panel_width, 0.025, 4.2), Vector3(service_panel_x, 0.08, 2.25), COLOR_SERVICE_BOX, false)
+	_add_box("AILeftServicePanel", Vector3(service_panel_width, 0.025, 4.2), Vector3(-service_panel_x, 0.08, -2.25), COLOR_SERVICE_BOX, false)
+	_add_box("AIRightServicePanel", Vector3(service_panel_width, 0.025, 4.2), Vector3(service_panel_x, 0.08, -2.25), COLOR_SERVICE_BOX, false)
 	_add_box("PlayerBaseline", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.13, PLAYER_Z), COLOR_LINE, false)
 	_add_box("AIBaseline", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.13, AI_Z), COLOR_LINE, false)
 	_add_box("LeftSideline", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(-COURT_WIDTH * 0.5, 0.13, 0), COLOR_LINE, false)
 	_add_box("RightSideline", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(COURT_WIDTH * 0.5, 0.13, 0), COLOR_LINE, false)
-	_add_box("CenterLine", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(0, 0.14, 0), COLOR_LINE, false)
+	_add_box("CenterServiceLine", Vector3(0.08, 0.03, 9.0), Vector3(0, 0.14, 0), COLOR_LINE, false)
 	_add_box("PlayerServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, 4.5), COLOR_LINE, false)
 	_add_box("AIServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, -4.5), COLOR_LINE, false)
+	_add_box("PlayerCenterMark", Vector3(0.08, 0.03, 0.45), Vector3(0, 0.14, PLAYER_Z - 0.22), COLOR_LINE, false)
+	_add_box("AICenterMark", Vector3(0.08, 0.03, 0.45), Vector3(0, 0.14, AI_Z + 0.22), COLOR_LINE, false)
 	_add_box("Net", Vector3(COURT_WIDTH + 0.35, 0.7, 0.08), Vector3(0, 0.48, NET_Z), COLOR_NET)
 	_add_box("LeftNetPost", Vector3(0.14, 1.0, 0.14), Vector3(-COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
 	_add_box("RightNetPost", Vector3(0.14, 1.0, 0.14), Vector3(COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
 	_add_box("NetTape", Vector3(COURT_WIDTH + 0.45, 0.08, 0.11), Vector3(0, 0.86, NET_Z), COLOR_LINE, false)
 	for x in [-3.2, -2.4, -1.6, -0.8, 0.0, 0.8, 1.6, 2.4, 3.2]:
 		_add_box("NetCord%s" % str(x), Vector3(0.025, 0.64, 0.09), Vector3(x, 0.5, NET_Z), Color(0.94, 0.96, 0.9, 0.58), false)
-	_add_box("PlayerTargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
-	_add_box("PlayerTargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
-	_add_box("AITargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
-	_add_box("AITargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
+	_add_landing_guide("PlayerLeftLandingGuide", Vector3(-2.1, 0, 5.9), COLOR_TARGET_DECAL)
+	_add_landing_guide("PlayerRightLandingGuide", Vector3(2.1, 0, 5.9), COLOR_TARGET_DECAL)
+	_add_landing_guide("AILeftLandingGuide", Vector3(-2.1, 0, -5.9), Color(COLOR_TARGET_DECAL.r, COLOR_TARGET_DECAL.g, COLOR_TARGET_DECAL.b, 0.26))
+	_add_landing_guide("AIRightLandingGuide", Vector3(2.1, 0, -5.9), Color(COLOR_TARGET_DECAL.r, COLOR_TARGET_DECAL.g, COLOR_TARGET_DECAL.b, 0.26))
 	_add_avatar("Player", Vector3(0, 0, PLAYER_Z + 1.0), COLOR_PLAYER, -1.0)
 	_add_avatar("AI", Vector3(0, 0, AI_Z - 1.0), COLOR_AI, 1.0)
 	_add_box("LeftWall", Vector3(0.12, 2.0, COURT_LENGTH + 2.0), Vector3(-COURT_WIDTH * 0.64, 1.0, 0), Color(0, 0, 0, 0), true, false)
@@ -338,6 +345,16 @@ func _build_ball() -> void:
 	_ball.material_override = _textured_material(COLOR_BALL, KENNEY_TENNIS_BALL_PATH)
 	_ball_body.add_child(_ball)
 	add_child(_ball_body)
+
+
+func _add_landing_guide(node_name: String, position: Vector3, color: Color) -> void:
+	var y := 0.155
+	var center := Vector3(position.x, y, position.z)
+	_add_box("%sLeftTick" % node_name, Vector3(0.055, 0.018, 0.68), center + Vector3(-0.34, 0.0, 0.0), color, false)
+	_add_box("%sRightTick" % node_name, Vector3(0.055, 0.018, 0.68), center + Vector3(0.34, 0.0, 0.0), color, false)
+	_add_box("%sFrontTick" % node_name, Vector3(0.46, 0.018, 0.055), center + Vector3(0.0, 0.0, -0.34), color, false)
+	_add_box("%sBackTick" % node_name, Vector3(0.46, 0.018, 0.055), center + Vector3(0.0, 0.0, 0.34), color, false)
+	_add_box("%sCenterDot" % node_name, Vector3(0.14, 0.016, 0.14), center, Color(color.r, color.g, color.b, color.a * 0.55), false)
 
 
 func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color, collide := true, visible := true) -> void:

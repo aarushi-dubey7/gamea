@@ -28,6 +28,7 @@ var _player_buttons: Dictionary = {}
 var _split_button: Button
 var _launch_button: Button
 var _status_badge: Label
+var _shell_arena_root: Node3D
 var _loading_progress := 0.0
 
 
@@ -185,6 +186,8 @@ func _apply_shell_state() -> void:
 func _launch_selected_game() -> void:
 	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen)
 	shell_layer.visible = false
+	if _shell_arena_root != null:
+		_shell_arena_root.visible = false
 	status_panel.visible = true
 	_clear_active_game()
 
@@ -276,6 +279,9 @@ func _frame_preview_cameras() -> void:
 
 
 func _build_shell_arena() -> void:
+	_shell_arena_root = Node3D.new()
+	_shell_arena_root.name = "ShellArena"
+	add_child(_shell_arena_root)
 	_add_box("ShellFloor", Vector3(16.0, 0.12, 16.0), Vector3(0, -0.08, 0), Color(0.14, 0.42, 0.44))
 	_add_box("TennisPodium", Vector3(4.2, 0.3, 5.0), Vector3(-3.8, 0.08, 0.2), Color(0.08, 0.46, 0.26))
 	_add_box("VolleyPodium", Vector3(4.2, 0.3, 5.0), Vector3(3.8, 0.08, 0.2), Color(0.72, 0.56, 0.28))
@@ -293,7 +299,8 @@ func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color)
 	mesh_instance.mesh = mesh
 	mesh_instance.position = position
 	mesh_instance.material_override = _material(color)
-	add_child(mesh_instance)
+	var parent: Node = _shell_arena_root if _shell_arena_root != null else self
+	parent.add_child(mesh_instance)
 
 
 func _add_ball(position: Vector3, radius: float, color: Color) -> void:
@@ -307,7 +314,8 @@ func _add_ball(position: Vector3, radius: float, color: Color) -> void:
 	ball.mesh = mesh
 	ball.position = position
 	ball.material_override = _material(color)
-	add_child(ball)
+	var parent: Node = _shell_arena_root if _shell_arena_root != null else self
+	parent.add_child(ball)
 
 
 func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:

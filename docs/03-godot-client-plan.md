@@ -79,6 +79,7 @@ Normalize keyboard and webcam inputs into the same internal shape:
 {
   "gesture": "forehand",
   "phase": "completed",
+  "player_id": 1,
   "power": 0.8,
   "direction": -0.2,
   "confidence": 1.0,
@@ -87,6 +88,7 @@ Normalize keyboard and webcam inputs into the same internal shape:
 ```
 
 This keeps game logic independent from input source.
+`player_id` defaults to player 1 and is clamped to player 1 or player 2 at the Godot event boundary.
 
 ## Physics Approach
 

@@ -103,6 +103,7 @@ Example tennis gesture:
 {
   "type": "gesture",
   "sport": "tennis",
+  "player_id": 1,
   "gesture": "forehand",
   "phase": "completed",
   "hand": "right",
@@ -130,6 +131,7 @@ Godot can trust that every gameplay event has:
 
 - `type`
 - `sport`
+- `player_id` clamped to `1` or `2`
 - `gesture`
 - `phase`
 - `power` from `0.0` to `1.0`

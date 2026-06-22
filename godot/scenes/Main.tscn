@@ -1,8 +1,7 @@
-[gd_scene load_steps=9 format=3 uid="uid://motion_sports_main"]
+[gd_scene load_steps=8 format=3 uid="uid://motion_sports_main"]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/PoseClient.gd" id="2_pose"]
-[ext_resource type="Script" path="res://scripts/TennisGame.gd" id="3_tennis"]
 [ext_resource type="Script" path="res://scripts/Shared/GameConfig.gd" id="4_config"]
 [ext_resource type="Script" path="res://scripts/Shared/SplitScreenManager.gd" id="5_split"]
 
@@ -50,9 +49,6 @@ script = ExtResource("4_config")
 [node name="SplitScreenManager" type="Node" parent="."]
 script = ExtResource("5_split")
 
-[node name="TennisGame" type="Node3D" parent="."]
-script = ExtResource("3_tennis")
-
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 9, 15)
 current = true
@@ -74,6 +70,7 @@ omni_range = 18.0
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="StatusPanel" type="PanelContainer" parent="HUD"]
+visible = false
 offset_left = 18.0
 offset_top = 16.0
 offset_right = 760.0
@@ -87,6 +84,17 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 text = "Motion Sports"
+
+[node name="Shell" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="Root" type="Control" parent="Shell"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="LoadingLayer" type="CanvasLayer" parent="."]
 layer = 20

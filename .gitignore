@@ -13,6 +13,7 @@ godot/.godot/
 godot/.import/
 godot/export.cfg
 godot/export_presets.cfg
+*.gd.uid
 
 # Local captures and generated debug output
 captures/

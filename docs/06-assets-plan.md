@@ -31,6 +31,21 @@ Build directly in Godot:
 
 This is enough to test game feel.
 
+## Imported Asset Slice - 2026-06-22
+
+Kenney Sports Pack was verified on the official page and imported as the first CC0 visual asset source.
+
+- Source archive: `assets/source/kenney/sports_pack/kenney_sports-pack.zip`
+- Godot-ready subset: `godot/assets/kenney/sports_pack/`
+- Imported subset: tennis balls, volleyballs, rackets, ready/checkered flags, and the packaged `License.txt`
+- License note: `assets/licenses/kenney-sports-pack.md`
+
+Quaternius Universal Base Characters and Universal Animation Library were verified on the official pages as CC0 and Godot/glTF compatible, but their files were not imported in this slice. The download path routes through the itch.io purchase/download flow and did not expose a direct file URL to automation. Required folders are prepared, and the immediate visual fallback is a reusable primitive low-poly avatar helper:
+
+- `godot/assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd`
+- `assets/licenses/quaternius-universal-base-characters.md`
+- `assets/licenses/quaternius-universal-animation-library.md`
+
 ## Recommended Asset Sources
 
 ### Kenney
@@ -98,4 +113,3 @@ Use a clean low-poly arcade style:
 - strong feedback on hits
 
 Avoid realistic visuals for the first version. Realistic assets raise expectations for animation, physics, lighting, and character motion.
-

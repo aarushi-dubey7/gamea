@@ -27,6 +27,7 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 - [Blockers And Open Questions](./docs/08-blockers-and-open-questions.md)
 - [Preview Instructions](./docs/09-preview.md)
 - [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
+- [Two-Player Input and Split-Screen State](./docs/11-two-player-state.md)
 
 ## Recommended First Implementation Target
 
@@ -41,7 +42,7 @@ Build keyboard-driven tennis in Godot before webcam control. That proves the ral
 
 ## Run The Prototype Setup
 
-Start the simulated pose server:
+Start the simulated pose server. This does not request webcam permission; it emits a timed tennis serve, forehand, and backhand sequence over the same WebSocket path used by webcam gestures:
 
 ```sh
 scripts/run_pose_server.sh
@@ -52,6 +53,8 @@ Open the Godot project:
 ```sh
 scripts/run_godot.sh
 ```
+
+The app opens to a procedural low-poly mode selector. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
 
 Capture a preview screenshot without opening the Godot editor:
 
@@ -64,4 +67,15 @@ Run checks:
 ```sh
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
+godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit-after 1
 ```
+
+## Tennis Playtest Controls
+
+- `Space`: serve when the HUD says `serve_ready`.
+- `F`: forehand swing.
+- `B`: backhand swing.
+- `A` / `D`: aim left or right before serving or swinging.
+- `scripts/run_pose_server.sh`: simulated gesture playtest path for no-webcam testing.
+
+The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app.

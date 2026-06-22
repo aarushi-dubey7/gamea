@@ -949,6 +949,16 @@ func _build_match_status_panel() -> void:
 	_hud_rule_label.add_theme_color_override("font_color", Color(0.76, 0.82, 0.90))
 	layout.add_child(_hud_rule_label)
 
+	var separator := HSeparator.new()
+	layout.add_child(separator)
+
+	_hud_controls_label = Label.new()
+	_hud_controls_label.text = "< >  Move     Mouse  Swing Left / Right     Space  Serve"
+	_hud_controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_controls_label.add_theme_font_size_override("font_size", 13)
+	_hud_controls_label.add_theme_color_override("font_color", Color(0.86, 0.91, 0.98))
+	layout.add_child(_hud_controls_label)
+
 
 func _score_row(player_name: String, dot_color: Color) -> HBoxContainer:
 	var row := HBoxContainer.new()

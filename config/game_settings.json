@@ -38,7 +38,7 @@
   "minimum_hardware_target": {
     "cpu": "Apple M1 or comparable recent laptop CPU",
     "memory_gb": 8,
-    "camera": "720p webcam at 30 FPS",
-    "performance_goal": "Godot 60 FPS with Python pose tracking at 20 FPS or better"
+    "controller": "iPhone or other browser with device orientation sensors",
+    "performance_goal": "Godot 60 FPS with Python phone input streaming at interactive latency"
   }
 }

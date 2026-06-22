@@ -42,12 +42,11 @@ var _aim_by_player := {1: 0.0, 2: 0.0}
 var _state := STATE_SERVE_READY
 var _points_to_win := 7
 var _win_by_two := false
-var _last_pose_fps := 0.0
 var _last_gesture := "none"
 var _last_player_id := 1
-var _last_feedback := "Serve with Space or a webcam serve gesture."
+var _last_feedback := "Serve with Space or a phone serve gesture."
 var _last_timing := "waiting"
-var _last_pose_summary := "no pose frames yet"
+var _last_motion_summary := "no phone motion yet"
 var _point_reset_seconds := 0.0
 
 
@@ -96,18 +95,20 @@ func handle_gesture_event(event: Dictionary) -> void:
 			_emit_status(_last_feedback)
 
 
-func handle_debug_pose_event(event: Dictionary) -> void:
-	_last_pose_fps = float(event.get("fps", 0.0))
-	var wrist: Variant = event.get("right_wrist")
-	if typeof(wrist) == TYPE_DICTIONARY:
-		_last_pose_summary = "wrist %.2f, %.2f" % [float(wrist.get("x", 0.0)), float(wrist.get("y", 0.0))]
-	else:
-		_last_pose_summary = "pose frame"
+func handle_motion_event(event: Dictionary) -> void:
+	var player_id := _event_player_id(event)
+	_last_player_id = player_id
+	var alpha := float(event.get("alpha", 0.0))
+	var beta := float(event.get("beta", 0.0))
+	var gamma := float(event.get("gamma", 0.0))
+	var direction: float = clamp(float(event.get("direction", gamma / 45.0)), -1.0, 1.0)
+	_set_aim(player_id, direction)
+	_last_motion_summary = "P%d a %.0f b %.0f g %.0f" % [player_id, alpha, beta, gamma]
 	_emit_status(_last_feedback)
 
 
-func handle_pose_connection_status(status: String) -> void:
-	_last_feedback = "Pose server: %s" % status
+func handle_motion_connection_status(status: String) -> void:
+	_last_feedback = "Motion input: %s" % status
 	_emit_status(_last_feedback)
 
 
@@ -276,7 +277,7 @@ func _reset_point() -> void:
 	if _ball_body != null:
 		_ball_body.stop_at(SERVE_POSITION)
 	_set_state(STATE_SERVE_READY)
-	_last_feedback = "Serve ready. Space or webcam serve starts the point."
+	_last_feedback = "Serve ready. Space or phone serve starts the point."
 	_last_timing = "waiting"
 	_emit_status(_last_feedback)
 
@@ -477,9 +478,8 @@ func _set_state(next_state: String) -> void:
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Tennis\nPose FPS %.1f | %s | Last P%d %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D | P2 U/I/O + J/L" % [
-		_last_pose_fps,
-		_last_pose_summary,
+	var text := "Motion Sports Tennis\nPhone motion %s | Last P%d %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D | P2 U/I/O + J/L" % [
+		_last_motion_summary,
 		_last_player_id,
 		_last_gesture,
 		_last_timing,

@@ -1,11 +1,11 @@
 # Motion Sports
 
-Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the intent-based feel of Wii Sports. The first target is a one-player tennis prototype controlled by webcam swing gestures, followed by volleyball using the same pose-input pipeline.
+Motion Sports is a planned Godot 4 + Python phone-controller sports game inspired by the intent-based feel of Wii Sports. The first target is a tennis prototype controlled by iPhone/device-orientation swing gestures, followed by volleyball using the same input pipeline.
 
 ## Core Direction
 
 - Godot 4.7 handles the 3D game, physics, UI, audio, scoring, AI, and exports.
-- Python handles webcam capture, MediaPipe pose tracking, gesture detection, calibration, and debug overlays.
+- Python hosts the phone pairing page, receives device orientation and motion events, normalizes them into controller-like events, and streams them to Godot.
 - Python sends high-level gesture events to Godot over a local WebSocket connection.
 - The first playable version uses primitive Godot meshes before downloading or integrating polished assets.
 - Tennis and 2v2 volleyball are both planned sports.
@@ -31,22 +31,24 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 
 ## Recommended First Implementation Target
 
-Build keyboard-driven tennis in Godot before webcam control. That proves the rally loop, shot timing, ball movement, AI return, and scoring without also debugging pose tracking. Once keyboard tennis works, webcam gestures become another input source.
+Build keyboard-driven tennis in Godot before phone control. That proves the rally loop, shot timing, ball movement, AI return, and scoring without also debugging sensor streaming. Keyboard input remains the fallback while phone gestures become the primary input.
 
 ## Current Setup Notes
 
 - Godot 4.7 stable is installed at `/Applications/Godot.app`.
 - The `godot` command is linked at `/opt/homebrew/bin/godot`.
-- The Python pose-server environment is installed at `.conda-env` using Python 3.12.
+- The Python input-server environment is installed at `.conda-env` using Python 3.12.
 - Homebrew Python 3.11/3.12 hit a local `libexpat`/`ensurepip` issue on this machine, so Conda is currently the working Python runtime for this project.
 
 ## Run The Prototype Setup
 
-Start the simulated pose server. This does not request webcam permission; it emits a timed tennis serve, forehand, and backhand sequence over the same WebSocket path used by webcam gestures:
+Start the phone input server. It prints LAN pairing URLs and serves player pages at `/p1` and `/p2`:
 
 ```sh
 scripts/run_pose_server.sh
 ```
+
+Open the Player 1 or Player 2 URL on each phone, tap **Enable Motion**, then swing the phone or use the on-phone gesture buttons. Godot mirrors the P1/P2 URLs in the setup screen and shows connection status plus the last alpha/beta/gamma values. The QR panel is currently a documented placeholder; use the visible URL until a QR image endpoint or Godot QR dependency is added.
 
 Open the Godot project:
 
@@ -54,7 +56,7 @@ Open the Godot project:
 scripts/run_godot.sh
 ```
 
-The app opens to a procedural low-poly mode selector. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
+The app opens to a procedural low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, pair phones if desired, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
 
 Capture a preview screenshot without opening the Godot editor:
 
@@ -76,6 +78,6 @@ godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit
 - `F`: forehand swing.
 - `B`: backhand swing.
 - `A` / `D`: aim left or right before serving or swinging.
-- `scripts/run_pose_server.sh`: simulated gesture playtest path for no-webcam testing.
+- `scripts/run_pose_server.sh`: phone pairing and motion input server.
 
-The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app.
+The HUD shows the last gesture, phone orientation summary, timing feedback, ball position, score, and the reason a swing was accepted or missed. The legacy webcam path is still available with `.conda-env/bin/python -m pose_server.main --webcam`, but the default path no longer depends on a camera.

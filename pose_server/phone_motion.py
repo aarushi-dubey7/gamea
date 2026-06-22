@@ -272,26 +272,26 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <style>
 * {{ box-sizing: border-box; }}
 body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; overscroll-behavior: none; }}
-main {{ min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 38vw) 1fr; gap: 18px; padding: 16px; }}
+main {{ min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 34vw) 1fr; gap: 18px; padding: 16px; }}
 h1 {{ margin: 0; font-size: 28px; line-height: 1; }}
 .panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 14px; background: #17242d; }}
 .left {{ display: grid; gap: 12px; align-content: stretch; }}
 .right {{ display: grid; gap: 12px; align-content: stretch; }}
-.readout {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 18px; line-height: 1.25; }}
-.readout div {{ min-width: 0; }}
-.readout strong {{ display: block; color: #b9c8d0; font-size: 12px; font-weight: 700; text-transform: uppercase; }}
 button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-weight: 800; min-height: 56px; }}
 .primary {{ background: #c8f56f; color: #101820; }}
 .secondary {{ background: #9fd7ff; color: #101820; }}
+.control-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
+.control-grid .primary {{ grid-column: 1 / -1; }}
 .toggle {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
 .toggle button {{ background: #0d151b; color: #b9c8d0; border: 1px solid #38586a; }}
 .toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; }}
 .buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); }}
 .hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
-.meter {{ height: 12px; border-radius: 999px; background: #0d151b; overflow: hidden; border: 1px solid #38586a; grid-column: 1 / -1; }}
-.meter > span {{ display: block; height: 100%; width: 0%; background: #c8f56f; transition: width .08s linear; }}
 .warning {{ color: #ffd479; }}
+.hidden {{ display: none !important; }}
+.motion-pad {{ display: grid; align-content: center; justify-items: center; min-height: calc(100vh - 32px); border: 1px solid #38586a; border-radius: 8px; background: #0d151b; color: #b9c8d0; text-align: center; padding: 24px; }}
+.motion-pad strong {{ display: block; color: #f4f7ee; font-size: clamp(28px, 8vw, 72px); line-height: 1; margin-bottom: 10px; }}
 @media (orientation: portrait) {{
   main {{ grid-template-columns: 1fr; }}
   .buttons button {{ min-height: 74px; }}
@@ -304,32 +304,29 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
   <section class="panel">
     <h1>Player {player_id}</h1>
     <p id="status">Rotate to landscape. Tap Enable Motion.</p>
-    <button id="permission" class="primary">Enable Motion</button>
-    <button id="calibrate" class="secondary" type="button">Calibrate</button>
-    <p class="hint">Motion is primary. Buttons are only backup controls.</p>
+    <div class="control-grid">
+      <button id="permission" class="primary">Enable Motion</button>
+      <button id="fullscreen" class="secondary" type="button">Full Screen</button>
+      <button id="calibrate" class="secondary" type="button">Calibrate</button>
+    </div>
+    <p class="hint">Motion is primary. Backup controls appear only if sensors are unavailable.</p>
   </section>
-  <section class="panel">
+  <section id="fallbackPanel" class="panel hidden">
     <div class="toggle" aria-label="Sport mode">
       <button id="sportTennis" class="active" type="button">Tennis</button>
       <button id="sportVolley" type="button">Volley</button>
     </div>
-    <p class="hint">Use Tennis for serve/forehand/backhand. Use Volley for spike.</p>
-  </section>
-  <section class="panel readout">
-    <div><strong>Beta</strong><span id="beta">0</span></div>
-    <div><strong>Gamma</strong><span id="gamma">0</span></div>
-    <div><strong>Aim</strong><span id="aim">0</span></div>
-    <div><strong>Swing</strong><span id="swing">0</span></div>
-    <div><strong>Gyro</strong><span id="gyro">0</span></div>
-    <div><strong>State</strong><span id="sensorState">idle</span></div>
-    <div class="meter"><span id="swingMeter"></span></div>
+    <p class="hint">Backup mode: choose sport, then use the stroke buttons.</p>
   </section>
 </section>
-<section class="right buttons">
-  <button data-gesture="serve">Serve</button>
-  <button data-gesture="forehand">Forehand</button>
-  <button data-gesture="backhand">Backhand</button>
-  <button data-gesture="spike">Spike</button>
+<section id="motionPad" class="right motion-pad">
+  <div><strong>Motion Ready</strong><span>Enable motion, calibrate, then swing the phone.</span></div>
+</section>
+<section id="backupButtons" class="right buttons hidden">
+  <button type="button" data-gesture="serve">Serve</button>
+  <button type="button" data-gesture="forehand">Forehand</button>
+  <button type="button" data-gesture="backhand">Backhand</button>
+  <button type="button" data-gesture="spike">Spike</button>
 </section>
 </main>
 <script>
@@ -398,14 +395,9 @@ function flushPendingMessages() {{
   messages.forEach(message => socket.send(message));
 }}
 function updateReadout() {{
-  const relative = relativeOrientation();
-  document.getElementById("beta").textContent = relative.beta.toFixed(1);
-  document.getElementById("gamma").textContent = relative.gamma.toFixed(1);
-  document.getElementById("aim").textContent = lastMotionSample.aim.toFixed(2);
-  document.getElementById("swing").textContent = lastMotionSample.accelStrength.toFixed(1);
-  document.getElementById("gyro").textContent = lastMotionSample.rotationSpeed.toFixed(0);
-  document.getElementById("sensorState").textContent = motionSamples > 0 ? "live" : (motionEnabled ? "waiting" : "idle");
-  document.getElementById("swingMeter").style.width = `${{Math.max(0, Math.min(100, lastMotionSample.accelStrength * 6))}}%`;
+  if (motionSamples > 0 && motionEnabled && !motionDenied) {{
+    showFallbackControls(false);
+  }}
 }}
 function motionPayload(extra = {{}}) {{
   const relative = relativeOrientation();
@@ -501,21 +493,21 @@ document.getElementById("permission").addEventListener("click", async () => {{
     await requestMotionPermission();
   }} catch (error) {{
     motionDenied = true;
-    document.getElementById("sensorState").textContent = "denied";
     document.getElementById("status").textContent = "Motion permission denied. Backup buttons are connected.";
+    showFallbackControls(true);
     return;
   }}
   neutral = {{...latest}};
   gravity = {{x: 0, y: 0, z: 0}};
   motionDenied = false;
   motionEnabled = true;
-  document.getElementById("sensorState").textContent = "waiting";
+  showFallbackControls(false);
   document.getElementById("status").textContent = "Motion enabled. Swing the phone.";
   clearTimeout(sensorTimer);
   sensorTimer = setTimeout(() => {{
     if (orientationSamples === 0 && motionSamples === 0) {{
-      document.getElementById("sensorState").textContent = "blocked";
       document.getElementById("status").innerHTML = `<span class="warning">No sensor events received.</span> Use HTTPS/trusted local access or check browser motion settings.`;
+      showFallbackControls(true);
     }}
   }}, 1800);
 }});
@@ -526,6 +518,22 @@ document.getElementById("calibrate").addEventListener("click", () => {{
   updateReadout();
   send(motionPayload({{confidence: 0.9}}));
   document.getElementById("status").textContent = "Calibrated";
+}});
+document.getElementById("fullscreen").addEventListener("click", async () => {{
+  try {{
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {{
+      await document.documentElement.requestFullscreen();
+      if (screen.orientation && screen.orientation.lock) {{
+        await screen.orientation.lock("landscape").catch(() => {{}});
+      }}
+      document.getElementById("status").textContent = "Full screen enabled.";
+    }} else if (document.exitFullscreen) {{
+      await document.exitFullscreen();
+      document.getElementById("status").textContent = "Full screen exited.";
+    }}
+  }} catch (error) {{
+    document.getElementById("status").textContent = "Full screen is not available in this browser.";
+  }}
 }});
 async function requestMotionPermission() {{
   if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {{
@@ -580,6 +588,11 @@ function setSport(sport) {{
   activeSport = sport;
   document.getElementById("sportTennis").classList.toggle("active", sport === "tennis");
   document.getElementById("sportVolley").classList.toggle("active", sport === "volleyball");
+}}
+function showFallbackControls(show) {{
+  document.getElementById("fallbackPanel").classList.toggle("hidden", !show);
+  document.getElementById("backupButtons").classList.toggle("hidden", !show);
+  document.getElementById("motionPad").classList.toggle("hidden", show);
 }}
 function clamp(value, min, max) {{
   return Math.max(min, Math.min(max, value));

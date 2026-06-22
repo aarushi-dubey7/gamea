@@ -272,6 +272,8 @@ def test_phone_page_routes_players() -> None:
     assert "backup buttons connected" in html
     assert "No sensor events received." in html
     assert "Calibrate" in html
+    assert "Full Screen" in html
+    assert "requestFullscreen" in html
     assert "classifyTennisSwing" in html
     assert "classifyVolleyballSwing" in html
     assert "Promise.all(requests)" in html
@@ -279,6 +281,16 @@ def test_phone_page_routes_players() -> None:
     assert "rotation_speed" in html
     assert "motion_x" in html
     assert "sportTennis" in html
+    assert 'id="fallbackPanel" class="panel hidden"' in html
+    assert 'id="backupButtons" class="right buttons hidden"' in html
+    assert "showFallbackControls(true)" in html
+    assert "showFallbackControls(false)" in html
+    assert "<strong>Beta</strong>" not in html
+    assert "<strong>Gamma</strong>" not in html
+    assert "<strong>Aim</strong>" not in html
+    assert "<strong>Swing</strong>" not in html
+    assert "<strong>Gyro</strong>" not in html
+    assert "<strong>State</strong>" not in html
     assert "Drag the pad to move" not in html
     assert "updatePad" not in html
     assert "connect();" in html

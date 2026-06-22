@@ -7,6 +7,7 @@ __pycache__/
 .conda-env/
 .venv/
 venv/
+.cache/
 
 # Godot 4
 godot/.godot/

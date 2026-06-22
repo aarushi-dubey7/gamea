@@ -14,6 +14,18 @@ websockets
 pytest
 ```
 
+Current local runtime:
+
+```sh
+.conda-env/bin/python -m pose_server.main --source simulated
+.conda-env/bin/python -m pose_server.main --source camera --camera-index 0
+scripts/test_camera_pose.sh 0
+```
+
+On macOS, webcam mode depends on Camera permission for the launcher app. If the diagnostic cannot open the device or captures zero frames, enable Camera access for Terminal, iTerm, VS Code, Codex, or whichever app launched Python in System Settings > Privacy & Security > Camera, then fully restart that app and retry.
+
+MediaPipe 0.10.35+ no longer exposes the legacy `mp.solutions.pose` API. The current tracker supports both legacy Solutions and the newer Tasks API. Tasks mode uses `.cache/pose_landmarker_lite.task` by default, or `POSE_LANDMARKER_MODEL=/absolute/path/to/model.task` for an explicit local model.
+
 Optional later dependencies:
 
 ```text
@@ -186,7 +198,8 @@ For debug:
 
 ## Python Milestone Checklist
 
-- [ ] Camera opens.
+- [x] Camera diagnostic reports open/frame capture success or permission/device failure.
+- [ ] Camera opens on this machine with macOS permission granted.
 - [ ] MediaPipe detects one person.
 - [ ] Debug overlay draws skeleton.
 - [ ] Dominant wrist trail is visible.
@@ -195,4 +208,3 @@ For debug:
 - [ ] Serve prints event.
 - [ ] WebSocket client receives events.
 - [ ] Low-confidence frames do not emit gameplay events.
-

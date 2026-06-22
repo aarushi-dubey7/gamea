@@ -28,7 +28,14 @@ class RightHandTennisGestureDetector:
         hip = frame.point("right_hip")
         if wrist is None or elbow is None or shoulder is None or left_shoulder is None or hip is None:
             return None
-        if min(wrist.visibility, elbow.visibility, shoulder.visibility, left_shoulder.visibility, hip.visibility) < 0.55:
+        min_visibility = min(
+            wrist.visibility,
+            elbow.visibility,
+            shoulder.visibility,
+            left_shoulder.visibility,
+            hip.visibility,
+        )
+        if min_visibility < 0.55:
             return None
 
         self._samples.append(WristSample(wrist, frame.timestamp))
@@ -49,7 +56,6 @@ class RightHandTennisGestureDetector:
         if speed < 1.15:
             return None
 
-        confidence = min(1.0, max(0.55, speed / 4.0))
         power = min(1.0, max(0.25, speed / 3.2))
         direction = max(-1.0, min(1.0, normalized_dx))
         now = monotonic()
@@ -59,6 +65,11 @@ class RightHandTennisGestureDetector:
         overhead = wrist.y < shoulder.y - 0.10 and elbow.y < shoulder.y + 0.10
         vertical_swing = abs(dy) > 0.08 and abs(dy) > abs(dx) * 0.55
         if overhead and vertical_swing:
+            confidence = _gesture_confidence(
+                speed=speed,
+                min_visibility=min_visibility,
+                motion_clarity=abs(dy) / max(abs(dx), 0.01),
+            )
             self._last_emit = now
             return GestureEvent.tennis(
                 "serve",
@@ -74,6 +85,11 @@ class RightHandTennisGestureDetector:
         if not in_hitting_zone or not horizontal_swing:
             return None
 
+        confidence = _gesture_confidence(
+            speed=speed,
+            min_visibility=min_visibility,
+            motion_clarity=abs(dx) / max(abs(dy), 0.01),
+        )
         self._last_emit = now
         gesture = "forehand" if dx < 0 else "backhand"
         return GestureEvent.tennis(
@@ -108,3 +124,16 @@ def _point_dict(point: LandmarkPoint | None) -> dict[str, float] | None:
         "z": point.z,
         "visibility": point.visibility,
     }
+
+
+def _gesture_confidence(*, speed: float, min_visibility: float, motion_clarity: float) -> float:
+    speed_score = max(0.0, min(1.0, (speed - 1.15) / 2.85))
+    visibility_score = max(0.0, min(1.0, (min_visibility - 0.55) / 0.40))
+    clarity_score = max(0.0, min(1.0, (motion_clarity - 1.25) / 2.75))
+    confidence = (
+        0.45
+        + (speed_score * 0.30)
+        + (visibility_score * 0.15)
+        + (clarity_score * 0.10)
+    )
+    return max(0.45, min(1.0, confidence))

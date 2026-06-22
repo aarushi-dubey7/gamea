@@ -1,12 +1,12 @@
 # Motion Sports
 
-Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the intent-based feel of Wii Sports. The first target is a one-player tennis prototype controlled by webcam swing gestures, followed by volleyball using the same pose-input pipeline.
+Motion Sports is a planned Godot 4 + Python sports game inspired by the intent-based feel of Wii Sports. The primary controller path is now a QR-paired iPhone browser that streams gyro/device-orientation data for movement and swing input.
 
 ## Core Direction
 
 - Godot 4.7 handles the 3D game, physics, UI, audio, scoring, AI, and exports.
-- Python handles webcam capture, MediaPipe pose tracking, gesture detection, calibration, and debug overlays.
-- Python sends high-level gesture events to Godot over a local WebSocket connection.
+- Python serves the phone controller page, validates P1/P2 pairing tokens, receives iPhone orientation samples, and sends input events to Godot over a local WebSocket connection.
+- Keyboard input and simulated gesture events remain available for fallback testing.
 - The first playable version uses primitive Godot meshes before downloading or integrating polished assets.
 - Tennis and 2v2 volleyball are both planned sports.
 - Single-player vs AI and local two-player are both target modes.
@@ -31,7 +31,7 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 
 ## Recommended First Implementation Target
 
-Build keyboard-driven tennis in Godot before webcam control. That proves the rally loop, shot timing, ball movement, AI return, and scoring without also debugging pose tracking. Once keyboard tennis works, webcam gestures become another input source.
+Build keyboard-driven tennis in Godot before phone control. That proves the rally loop, shot timing, ball movement, AI return, and scoring without also debugging sensor permissions. Phone orientation gestures then become another input source.
 
 ## Current Setup Notes
 
@@ -42,7 +42,17 @@ Build keyboard-driven tennis in Godot before webcam control. That proves the ral
 
 ## Run The Prototype Setup
 
-Start the simulated pose server. This does not request webcam permission; it emits a timed tennis serve, forehand, and backhand sequence over the same WebSocket path used by webcam gestures:
+Start the phone controller server:
+
+```sh
+scripts/run_phone_controller_server.sh
+```
+
+Open the printed pairing dashboard, usually `http://<lan-ip>:8765/pair`, and scan the P1 or P2 QR code with an iPhone on the same network. Keep that server running while Godot is open.
+
+iOS may require HTTPS before motion permission is available. If the phone page cannot start sensors, rerun the server with `--certfile` and `--keyfile`, or use a local HTTPS tunnel.
+
+For fallback testing, start the simulated server instead. It emits timed tennis serve, forehand, and backhand gestures over the same WebSocket path:
 
 ```sh
 scripts/run_pose_server.sh
@@ -76,6 +86,7 @@ godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit
 - `F`: forehand swing.
 - `B`: backhand swing.
 - `A` / `D`: aim left or right before serving or swinging.
-- `scripts/run_pose_server.sh`: simulated gesture playtest path for no-webcam testing.
+- `scripts/run_phone_controller_server.sh`: QR-paired iPhone controller path.
+- `scripts/run_pose_server.sh`: simulated gesture playtest path for no-phone testing.
 
-The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app.
+The HUD shows the last gesture, phone orientation summary, timing feedback, ball position, score, and the reason a swing was accepted or missed.

@@ -2,6 +2,7 @@ extends Node
 
 signal gesture_received(event: Dictionary)
 signal debug_pose_received(event: Dictionary)
+signal phone_orientation_received(event: Dictionary)
 signal connection_changed(status: String)
 
 @export var url: String = "ws://127.0.0.1:8765"
@@ -50,6 +51,12 @@ func _read_packets() -> void:
 		var event := parsed as Dictionary
 		if event.get("type", "") == "status":
 			connection_changed.emit(str(event.get("status", "connected")))
+		elif event.get("type", "") == "controller_status":
+			var player_id := _normalized_player_id(event)
+			connection_changed.emit("phone p%d %s" % [player_id, str(event.get("status", "unknown"))])
+		elif event.get("type", "") == "phone_orientation":
+			event["player_id"] = _normalized_player_id(event)
+			phone_orientation_received.emit(event)
 		elif event.get("type", "") == "debug_pose":
 			event["player_id"] = _normalized_player_id(event)
 			debug_pose_received.emit(event)

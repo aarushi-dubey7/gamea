@@ -3,4 +3,4 @@ mediapipe
 numpy
 websockets
 pytest
-
+qrcode[pil]

@@ -40,6 +40,7 @@ func _ready() -> void:
 	_show_loading_step(8.0, "Loading match settings")
 	pose_client.gesture_received.connect(_on_gesture_received)
 	pose_client.debug_pose_received.connect(_on_debug_pose_received)
+	pose_client.phone_orientation_received.connect(_on_phone_orientation_received)
 	pose_client.connection_changed.connect(_on_connection_changed)
 	_show_loading_step(28.0, "Connecting motion input")
 	_load_defaults()
@@ -262,6 +263,11 @@ func _on_game_status_changed(status: String) -> void:
 func _on_debug_pose_received(event: Dictionary) -> void:
 	if _active_game != null and _active_game.has_method("handle_debug_pose_event"):
 		_active_game.handle_debug_pose_event(event)
+
+
+func _on_phone_orientation_received(event: Dictionary) -> void:
+	if _active_game != null and _active_game.has_method("handle_phone_orientation_event"):
+		_active_game.handle_phone_orientation_event(event)
 
 
 func _on_gesture_received(event: Dictionary) -> void:

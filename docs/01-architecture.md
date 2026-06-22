@@ -3,10 +3,11 @@
 ## High-Level Flow
 
 ```text
-Webcam
-  -> Python OpenCV capture
-  -> MediaPipe pose tracking
-  -> gesture detector and calibration
+QR-paired iPhone browser
+  -> DeviceOrientation alpha/beta/gamma samples
+  -> Python phone controller server
+  -> token validation and session/player pairing
+  -> movement and swing shaping
   -> local WebSocket event stream
   -> Godot PoseClient
   -> sport game controller
@@ -18,10 +19,10 @@ Webcam
 
 Run two local processes:
 
-- `pose_server`: Python process that owns webcam and pose inference.
+- `pose_server.phone_controller`: Python process that serves the iPhone controller page, owns pairing tokens, and forwards normalized phone input.
 - `godot`: Godot game process that owns gameplay and rendering.
 
-Godot should not import MediaPipe or talk directly to the webcam in the first implementation.
+Godot should not talk directly to the phone browser. It consumes normalized WebSocket events so keyboard, simulated, and phone input can share the same gameplay entry points.
 
 ## Repository Structure
 
@@ -31,6 +32,7 @@ motion-sports/
   docs/
   pose_server/
     requirements.txt
+    phone_controller.py
     main.py
     camera.py
     pose_tracker.py
@@ -85,7 +87,7 @@ Default local endpoint:
 ws://127.0.0.1:8765
 ```
 
-Python should send high-level events, not raw landmark frames, for gameplay.
+Python should send normalized input events, not raw browser events, for gameplay.
 
 Example connection status message:
 
@@ -102,6 +104,7 @@ Example tennis gesture:
 ```json
 {
   "type": "gesture",
+  "source": "phone",
   "sport": "tennis",
   "player_id": 1,
   "gesture": "forehand",
@@ -114,7 +117,33 @@ Example tennis gesture:
 }
 ```
 
-Example debug event, optional after gameplay works:
+Example phone orientation event:
+
+```json
+{
+  "type": "phone_orientation",
+  "source": "phone",
+  "player_id": 1,
+  "orientation": {
+    "alpha": 12.0,
+    "beta": -8.0,
+    "gamma": 31.0
+  },
+  "movement": {
+    "direction": 0.69,
+    "pitch": -0.09,
+    "roll": 0.34
+  },
+  "swing": {
+    "detected": false,
+    "power": 0.0,
+    "angular_velocity": 0.0
+  },
+  "timestamp": 1782140000.0
+}
+```
+
+Legacy debug pose events are optional for webcam experiments:
 
 ```json
 {

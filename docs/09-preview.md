@@ -4,13 +4,23 @@ This project is currently previewable as a Godot 4.7 app shell with a tennis pro
 
 ## Quick Preview
 
-From the repository root, start the simulated pose server:
+From the repository root, start the phone controller server:
+
+```sh
+scripts/run_phone_controller_server.sh
+```
+
+Open the printed pairing dashboard, usually `http://<lan-ip>:8765/pair`, and scan either player QR code with an iPhone on the same Wi-Fi network. Tap the connect button on the phone page and allow motion access if prompted.
+
+iOS Safari may block device-orientation sensors on plain HTTP. If the phone page opens but cannot request motion permission, use `--certfile` and `--keyfile` for HTTPS/WSS or put the server behind a local HTTPS tunnel.
+
+For no-phone testing, start the simulated pose server instead:
 
 ```sh
 scripts/run_pose_server.sh
 ```
 
-This helper runs `pose_server.main --simulate`, so it never asks macOS for camera permission. The simulated source sends a quick serve and then timed forehand/backhand swings intended to line up with the AI return window.
+This helper runs `pose_server.main --simulate`. The simulated source sends a quick serve and then timed forehand/backhand swings intended to line up with the AI return window.
 
 In a second terminal, launch Godot:
 
@@ -20,7 +30,7 @@ scripts/run_godot.sh
 
 The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch.
 
-Keyboard controls work in the launched tennis prototype without webcam input:
+Keyboard controls work in the launched tennis prototype without phone input:
 
 ```text
 Space  serve
@@ -29,14 +39,15 @@ B      backhand
 A/D    aim left/right
 ```
 
-The tennis HUD reports whether each swing was early, late, ignored for low confidence, or accepted as a valid hit. It also shows pose FPS, last gesture, ball velocity, score, and state.
+The tennis HUD reports whether each swing was early, late, ignored for low confidence, or accepted as a valid hit. It also shows the latest phone orientation summary, last gesture, ball velocity, score, and state.
 
 ## Troubleshooting Tennis Input
 
-- If the HUD says `Pose server: connecting`, start `scripts/run_pose_server.sh` before launching Godot or wait for reconnect.
+- If the HUD says `Pose server: connecting`, start `scripts/run_phone_controller_server.sh` before launching Godot or wait for reconnect.
+- If the iPhone cannot connect, confirm it is on the same network as the game computer and scan the LAN IP URL, not `127.0.0.1`.
+- If iOS does not show a motion permission prompt, use HTTPS as described above.
 - If simulated swings miss repeatedly, reset the scene and leave the keyboard untouched for one full simulated cycle; the sequence is timed for the default AI return.
-- If webcam mode cannot open the camera, grant camera permission to the terminal app used to start `.conda-env/bin/python -m pose_server.main`, then restart that app.
-- If keyboard input works but webcam gestures do not, confirm the HUD pose FPS is nonzero and the last gesture changes to `serve`, `forehand`, or `backhand`.
+- If keyboard input works but phone gestures do not, confirm the phone page shows changing alpha/beta/gamma values and that the HUD orientation summary changes.
 
 ## Direct Commands
 
@@ -47,9 +58,10 @@ python3 -m pose_server.main --simulate
 godot --path godot
 ```
 
-If `.conda-env/bin/python` exists, prefer it for the pose server:
+If `.conda-env/bin/python` exists, prefer it for the input server:
 
 ```sh
+.conda-env/bin/python -m pose_server.phone_controller
 .conda-env/bin/python -m pose_server.main --simulate
 ```
 

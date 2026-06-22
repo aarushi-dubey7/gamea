@@ -106,6 +106,21 @@ func handle_debug_pose_event(event: Dictionary) -> void:
 	_emit_status(_last_feedback)
 
 
+func handle_phone_orientation_event(event: Dictionary) -> void:
+	var orientation: Variant = event.get("orientation")
+	if typeof(orientation) == TYPE_DICTIONARY:
+		var player_id := int(event.get("player_id", 1))
+		_last_pose_summary = "p%d phone %.0f %.0f %.0f" % [
+			player_id,
+			float(orientation.get("alpha", 0.0)),
+			float(orientation.get("beta", 0.0)),
+			float(orientation.get("gamma", 0.0)),
+		]
+	else:
+		_last_pose_summary = "phone controller"
+	_emit_status(_last_feedback)
+
+
 func handle_pose_connection_status(status: String) -> void:
 	_last_feedback = "Pose server: %s" % status
 	_emit_status(_last_feedback)

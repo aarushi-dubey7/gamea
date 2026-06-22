@@ -1,8 +1,7 @@
-[gd_scene load_steps=6 format=3 uid="uid://motion_sports_main"]
+[gd_scene load_steps=5 format=3 uid="uid://motion_sports_main"]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/PoseClient.gd" id="2_pose"]
-[ext_resource type="Script" path="res://scripts/TennisGame.gd" id="3_tennis"]
 [ext_resource type="Script" path="res://scripts/Shared/GameConfig.gd" id="4_config"]
 [ext_resource type="Script" path="res://scripts/Shared/SplitScreenManager.gd" id="5_split"]
 
@@ -17,9 +16,6 @@ script = ExtResource("4_config")
 
 [node name="SplitScreenManager" type="Node" parent="."]
 script = ExtResource("5_split")
-
-[node name="TennisGame" type="Node3D" parent="."]
-script = ExtResource("3_tennis")
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 9, 15)
@@ -40,3 +36,14 @@ offset_top = 16.0
 offset_right = 780.0
 offset_bottom = 96.0
 text = "Motion Sports"
+visible = false
+
+[node name="Shell" type="CanvasLayer" parent="."]
+
+[node name="Root" type="Control" parent="Shell"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

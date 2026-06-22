@@ -1,6 +1,6 @@
 # Previewing The Current Game
 
-This project is currently previewable as a Godot 4.7 tennis prototype with generated primitive meshes. No third-party art assets are required.
+This project is currently previewable as a Godot 4.7 app shell with a tennis prototype and volleyball scaffold, all using generated primitive meshes. No third-party art assets are required.
 
 ## Quick Preview
 
@@ -16,7 +16,9 @@ In a second terminal, launch Godot:
 scripts/run_godot.sh
 ```
 
-The Godot window opens `res://scenes/Main.tscn`. Keyboard controls also work without webcam input:
+The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch.
+
+Keyboard controls work in the launched tennis prototype without webcam input:
 
 ```text
 Space  serve
@@ -68,6 +70,7 @@ Use these commands to verify the preview path:
 
 ```sh
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
+godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit-after 1
 scripts/capture_godot_preview.sh
 ```
 

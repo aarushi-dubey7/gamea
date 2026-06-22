@@ -53,6 +53,8 @@ Open the Godot project:
 scripts/run_godot.sh
 ```
 
+The app opens to a procedural low-poly mode selector. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
+
 Capture a preview screenshot without opening the Godot editor:
 
 ```sh
@@ -64,4 +66,5 @@ Run checks:
 ```sh
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
+godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit-after 1
 ```

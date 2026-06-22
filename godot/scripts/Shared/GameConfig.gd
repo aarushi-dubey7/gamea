@@ -4,10 +4,36 @@ class_name GameConfig
 const CONFIG_PATH := "res://../config/game_settings.json"
 
 var settings: Dictionary = {}
+var runtime_selection: Dictionary = {}
 
 
 func _ready() -> void:
 	settings = load_settings()
+	runtime_selection = {
+		"sport": str(settings.get("sports", {}).get("default", "tennis")),
+		"players": 1 if bool(settings.get("multiplayer", {}).get("single_player_vs_ai", true)) else 2,
+		"vertical_split_screen": false,
+	}
+
+
+func set_runtime_selection(sport: String, players: int, vertical_split_screen: bool) -> Dictionary:
+	runtime_selection = {
+		"sport": sport,
+		"players": players,
+		"vertical_split_screen": vertical_split_screen,
+	}
+	return get_effective_settings()
+
+
+func get_effective_settings() -> Dictionary:
+	var effective := settings.duplicate(true)
+	var multiplayer: Dictionary = effective.get("multiplayer", {})
+	multiplayer["single_player_vs_ai"] = int(runtime_selection.get("players", 1)) == 1
+	multiplayer["two_player"] = int(runtime_selection.get("players", 1)) == 2
+	multiplayer["split_screen"] = "vertical" if bool(runtime_selection.get("vertical_split_screen", false)) else "single"
+	effective["multiplayer"] = multiplayer
+	effective["selected_sport"] = str(runtime_selection.get("sport", "tennis"))
+	return effective
 
 
 static func load_settings() -> Dictionary:
@@ -28,4 +54,3 @@ static func load_settings() -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return defaults
 	return parsed as Dictionary
-

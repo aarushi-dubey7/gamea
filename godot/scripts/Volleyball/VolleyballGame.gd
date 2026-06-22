@@ -37,7 +37,8 @@ var _last_gesture := "none"
 
 
 func _ready() -> void:
-	configure_teams(1)
+	if teams.is_empty():
+		configure_teams(1)
 	if build_preview_on_ready:
 		_build_court()
 	_set_state(State.SERVE_READY, "Volleyball 2v2 scaffold ready")

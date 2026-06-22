@@ -266,7 +266,13 @@ def test_phone_page_routes_players() -> None:
     html = phone_page_html(1, 8765)
     assert "DeviceMotionEvent" in html
     assert "DeviceOrientationEvent" in html
-    assert "Tap Enable Motion." in html
+    assert "Welcome, Player 1" in html
+    assert 'id="welcomeScreen"' in html
+    assert 'id="sportScreen" class="screen hidden"' in html
+    assert 'id="motionScreen" class="screen motion-screen hidden"' in html
+    assert "Choose Sport" in html
+    assert "Turn Landscape" in html
+    assert "Continue" in html
     assert 'result !== "granted"' in html
     assert "Motion permission denied" in html
     assert "backup buttons connected" in html
@@ -281,8 +287,12 @@ def test_phone_page_routes_players() -> None:
     assert "rotation_speed" in html
     assert "motion_x" in html
     assert "sportTennis" in html
-    assert 'id="fallbackPanel" class="panel hidden"' in html
-    assert 'id="backupButtons" class="right buttons hidden"' in html
+    assert 'id="fallbackPanel" class="hidden"' in html
+    assert 'id="backupButtons" class="buttons hidden"' in html
+    assert "beginMotionSetup" in html
+    assert "sendFallbackMove" in html
+    assert 'data-move="left"' in html
+    assert 'id="retryMotion" class="top-left secondary hidden"' in html
     assert "showFallbackControls(true)" in html
     assert "showFallbackControls(false)" in html
     assert "<strong>Beta</strong>" not in html

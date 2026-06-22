@@ -271,63 +271,111 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <title>Motion Sports P{player_id}</title>
 <style>
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; overscroll-behavior: none; }}
-main {{ min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 34vw) 1fr; gap: 18px; padding: 16px; }}
-h1 {{ margin: 0; font-size: 28px; line-height: 1; }}
-.panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 14px; background: #17242d; }}
-.left {{ display: grid; gap: 12px; align-content: stretch; }}
-.right {{ display: grid; gap: 12px; align-content: stretch; }}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: #0d1711; color: #f6f8ef; touch-action: manipulation; overscroll-behavior: none; }}
+main {{ min-height: 100vh; position: relative; overflow: hidden; background: radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), #0d1711; }}
+h1 {{ margin: 0; font-size: clamp(32px, 7vw, 70px); line-height: .95; letter-spacing: 0; }}
+h2 {{ margin: 0; font-size: clamp(28px, 5vw, 54px); letter-spacing: 0; }}
 button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-weight: 800; min-height: 56px; }}
 .primary {{ background: #c8f56f; color: #101820; }}
 .secondary {{ background: #9fd7ff; color: #101820; }}
-.control-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
-.control-grid .primary {{ grid-column: 1 / -1; }}
+.ghost {{ background: rgba(244,247,238,.08); color: #f6f8ef; border: 1px solid rgba(244,247,238,.25); }}
+.screen {{ min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px; align-items: stretch; }}
+.hero-ball-side {{ display: grid; place-items: center; min-height: calc(100vh - 36px); }}
+.tennis-ball {{ width: min(54vw, 360px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 28% 24%, #f7ff8c 0 16%, #d6ff21 36%, #9fcb11 100%); box-shadow: 0 28px 70px rgba(0,0,0,.42); position: relative; }}
+.tennis-ball::before, .tennis-ball::after {{ content: ""; position: absolute; inset: 8%; border: 7px solid rgba(240,245,190,.78); border-left-color: transparent; border-right-color: transparent; border-radius: 50%; transform: rotate(-32deg); }}
+.tennis-ball::after {{ transform: rotate(148deg); }}
+.welcome-copy, .sport-copy, .motion-copy {{ display: grid; align-content: center; gap: 16px; min-height: calc(100vh - 36px); }}
+.actions {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }}
+.actions .primary {{ justify-self: stretch; }}
+.guide-text {{ display: none; color: #cfdbd4; line-height: 1.45; max-width: 560px; }}
+.guide-text.visible {{ display: block; }}
+.sport-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }}
+.sport-grid button {{ min-height: 120px; font-size: clamp(22px, 5vw, 40px); }}
+.top-left {{ position: fixed; top: 12px; left: 12px; z-index: 8; min-height: 42px; padding: 10px 12px; font-size: 14px; }}
+.motion-screen {{ grid-template-columns: minmax(270px, 34vw) 1fr; }}
+.setup-panel {{ display: grid; align-content: center; gap: 12px; }}
+.setup-buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
+.setup-buttons .primary {{ grid-column: 1 / -1; }}
 .toggle {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
-.toggle button {{ background: #0d151b; color: #b9c8d0; border: 1px solid #38586a; }}
+.toggle button {{ background: #101820; color: #b9c8d0; border: 1px solid #38586a; }}
 .toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
-.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; }}
+.fallback-left {{ display: grid; gap: 12px; align-content: stretch; }}
+.move-pad {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }}
+.move-pad button {{ min-height: 64px; background: #182a32; color: #f6f8ef; }}
+.move-pad .spacer {{ min-height: 64px; }}
+.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; align-content: stretch; }}
 .buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); }}
 .hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
 .warning {{ color: #ffd479; }}
 .hidden {{ display: none !important; }}
-.motion-pad {{ display: grid; align-content: center; justify-items: center; min-height: calc(100vh - 32px); border: 1px solid #38586a; border-radius: 8px; background: #0d151b; color: #b9c8d0; text-align: center; padding: 24px; }}
-.motion-pad strong {{ display: block; color: #f4f7ee; font-size: clamp(28px, 8vw, 72px); line-height: 1; margin-bottom: 10px; }}
+.motion-pad {{ display: grid; align-content: center; justify-items: center; min-height: calc(100vh - 36px); border: 1px solid #38586a; border-radius: 8px; background: rgba(13,21,27,.88); color: #b9c8d0; text-align: center; padding: 24px; }}
+.motion-pad strong {{ display: block; color: #f4f7ee; font-size: clamp(30px, 8vw, 76px); line-height: 1; margin-bottom: 10px; }}
+.portrait-shade {{ display: none; position: fixed; inset: 0; z-index: 20; background: rgba(4,8,10,.72); color: #f6f8ef; place-items: center; text-align: center; padding: 28px; }}
+.portrait-shade strong {{ display: block; font-size: 32px; margin-bottom: 8px; }}
 @media (orientation: portrait) {{
-  main {{ grid-template-columns: 1fr; }}
+  .screen {{ grid-template-columns: 1fr; }}
   .buttons button {{ min-height: 74px; }}
+  .portrait-shade {{ display: grid; }}
 }}
 </style>
 </head>
 <body>
 <main>
-<section class="left">
-  <section class="panel">
-    <h1>Player {player_id}</h1>
-    <p id="status">Rotate to landscape. Tap Enable Motion.</p>
-    <div class="control-grid">
-      <button id="permission" class="primary">Enable Motion</button>
+<button id="retryMotion" class="top-left secondary hidden" type="button">Retry Motion</button>
+<section id="welcomeScreen" class="screen">
+  <div class="hero-ball-side"><div class="tennis-ball" aria-hidden="true"></div></div>
+  <div class="welcome-copy">
+    <h1>Welcome, Player {player_id}</h1>
+    <p id="status">Use your phone like a motion controller.</p>
+    <div id="guideText" class="guide-text">Hold your phone like a racket. Turn to landscape, choose a sport, then allow motion access. If sensors are blocked, backup controls will appear.</div>
+    <div class="actions">
+      <button id="guide" class="ghost" type="button">Guide</button>
+      <button id="continue" class="primary" type="button">Continue</button>
+    </div>
+  </div>
+</section>
+<section id="sportScreen" class="screen hidden">
+  <div class="hero-ball-side"><div class="tennis-ball" aria-hidden="true"></div></div>
+  <div class="sport-copy">
+    <h2>Choose Sport</h2>
+    <div class="sport-grid">
+      <button id="chooseTennis" class="primary" type="button">Tennis</button>
+      <button id="chooseVolley" class="secondary" type="button">Volleyball</button>
+    </div>
+  </div>
+</section>
+<section id="motionScreen" class="screen motion-screen hidden">
+  <div id="motionSetup" class="setup-panel">
+    <h2 id="motionTitle">Motion Ready</h2>
+    <p id="motionHelp">Allow motion access, calibrate, and swing the phone.</p>
+    <div class="setup-buttons">
+      <button id="permission" class="primary" type="button">Enable Motion</button>
       <button id="fullscreen" class="secondary" type="button">Full Screen</button>
       <button id="calibrate" class="secondary" type="button">Calibrate</button>
     </div>
-    <p class="hint">Motion is primary. Backup controls appear only if sensors are unavailable.</p>
+    <section id="fallbackPanel" class="hidden">
+      <div class="toggle" aria-label="Sport mode">
+        <button id="sportTennis" class="active" type="button">Tennis</button>
+        <button id="sportVolley" type="button">Volley</button>
+      </div>
+      <div class="move-pad" aria-label="Move character">
+        <span class="spacer"></span><button type="button" data-move="up">Up</button><span class="spacer"></span>
+        <button type="button" data-move="left">Left</button><button type="button" data-move="center">Center</button><button type="button" data-move="right">Right</button>
+        <span class="spacer"></span><button type="button" data-move="down">Down</button><span class="spacer"></span>
+      </div>
+    </section>
+  </div>
+  <section id="motionPad" class="motion-pad">
+    <div><strong>Motion Ready</strong><span>Swing when the ball reaches you.</span></div>
   </section>
-  <section id="fallbackPanel" class="panel hidden">
-    <div class="toggle" aria-label="Sport mode">
-      <button id="sportTennis" class="active" type="button">Tennis</button>
-      <button id="sportVolley" type="button">Volley</button>
-    </div>
-    <p class="hint">Backup mode: choose sport, then use the stroke buttons.</p>
+  <section id="backupButtons" class="buttons hidden">
+    <button type="button" data-gesture="serve">Serve</button>
+    <button type="button" data-gesture="forehand">Forehand</button>
+    <button type="button" data-gesture="backhand">Backhand</button>
+    <button type="button" data-gesture="spike">Spike</button>
   </section>
 </section>
-<section id="motionPad" class="right motion-pad">
-  <div><strong>Motion Ready</strong><span>Enable motion, calibrate, then swing the phone.</span></div>
-</section>
-<section id="backupButtons" class="right buttons hidden">
-  <button type="button" data-gesture="serve">Serve</button>
-  <button type="button" data-gesture="forehand">Forehand</button>
-  <button type="button" data-gesture="backhand">Backhand</button>
-  <button type="button" data-gesture="spike">Spike</button>
-</section>
+<div class="portrait-shade"><div><strong>Turn Landscape</strong><span>Rotate your phone to play.</span></div></div>
 </main>
 <script>
 const playerId = {player_id};
@@ -344,6 +392,8 @@ let motionSamples = 0;
 let sensorTimer = 0;
 let neutral = null;
 let activeSport = "tennis";
+let fallbackX = 0;
+let fallbackY = 0;
 let pendingMessages = [];
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
 let gravity = {{x: 0, y: 0, z: 0}};
@@ -397,6 +447,9 @@ function flushPendingMessages() {{
 function updateReadout() {{
   if (motionSamples > 0 && motionEnabled && !motionDenied) {{
     showFallbackControls(false);
+    document.getElementById("retryMotion").classList.add("hidden");
+    document.getElementById("motionTitle").textContent = "Motion Live";
+    document.getElementById("motionHelp").textContent = "Swing when the ball reaches you.";
   }}
 }}
 function motionPayload(extra = {{}}) {{
@@ -421,6 +474,20 @@ function motionPayload(extra = {{}}) {{
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
   connect();
   send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
+}}
+function sendFallbackMove(x, y) {{
+  fallbackX = x;
+  fallbackY = y;
+  lastMotionSample.aim = clamp(x, -1, 1);
+  send(motionPayload({{
+    beta: y * 24,
+    gamma: x * 35,
+    aim: x,
+    direction: x,
+    tilt_x: x * 35,
+    tilt_y: y * 24,
+    confidence: 0.9
+  }}));
 }}
 function relativeOrientation() {{
   if (!neutral) return latest;
@@ -488,28 +555,7 @@ window.addEventListener("devicemotion", event => {{
   }}
 }});
 document.getElementById("permission").addEventListener("click", async () => {{
-  connect();
-  try {{
-    await requestMotionPermission();
-  }} catch (error) {{
-    motionDenied = true;
-    document.getElementById("status").textContent = "Motion permission denied. Backup buttons are connected.";
-    showFallbackControls(true);
-    return;
-  }}
-  neutral = {{...latest}};
-  gravity = {{x: 0, y: 0, z: 0}};
-  motionDenied = false;
-  motionEnabled = true;
-  showFallbackControls(false);
-  document.getElementById("status").textContent = "Motion enabled. Swing the phone.";
-  clearTimeout(sensorTimer);
-  sensorTimer = setTimeout(() => {{
-    if (orientationSamples === 0 && motionSamples === 0) {{
-      document.getElementById("status").innerHTML = `<span class="warning">No sensor events received.</span> Use HTTPS/trusted local access or check browser motion settings.`;
-      showFallbackControls(true);
-    }}
-  }}, 1800);
+  await beginMotionSetup();
 }});
 document.getElementById("calibrate").addEventListener("click", () => {{
   neutral = {{...latest}};
@@ -535,6 +581,58 @@ document.getElementById("fullscreen").addEventListener("click", async () => {{
     document.getElementById("status").textContent = "Full screen is not available in this browser.";
   }}
 }});
+document.getElementById("continue").addEventListener("click", () => showScreen("sport"));
+document.getElementById("guide").addEventListener("click", () => {{
+  document.getElementById("guideText").classList.toggle("visible");
+}});
+document.getElementById("chooseTennis").addEventListener("click", async () => {{
+  setSport("tennis");
+  showScreen("motion");
+  await beginMotionSetup();
+}});
+document.getElementById("chooseVolley").addEventListener("click", async () => {{
+  setSport("volleyball");
+  showScreen("motion");
+  await beginMotionSetup();
+}});
+document.getElementById("retryMotion").addEventListener("click", async () => {{
+  document.getElementById("retryMotion").classList.add("hidden");
+  await beginMotionSetup();
+}});
+async function beginMotionSetup() {{
+  connect();
+  document.getElementById("motionTitle").textContent = "Starting Motion";
+  document.getElementById("motionHelp").textContent = "Accept motion access if your browser asks.";
+  try {{
+    await requestMotionPermission();
+  }} catch (error) {{
+    motionDenied = true;
+    document.getElementById("status").textContent = "Motion permission denied. Backup buttons are connected.";
+    document.getElementById("motionTitle").textContent = "Backup Controls";
+    document.getElementById("motionHelp").textContent = "Use full screen, move on the left, and stroke buttons on the right.";
+    document.getElementById("retryMotion").classList.remove("hidden");
+    showFallbackControls(true);
+    return;
+  }}
+  neutral = {{...latest}};
+  gravity = {{x: 0, y: 0, z: 0}};
+  motionDenied = false;
+  motionEnabled = true;
+  showFallbackControls(false);
+  document.getElementById("status").textContent = "Motion enabled. Swing the phone.";
+  document.getElementById("motionTitle").textContent = "Motion Ready";
+  document.getElementById("motionHelp").textContent = "Calibrate if your aim feels off.";
+  clearTimeout(sensorTimer);
+  sensorTimer = setTimeout(() => {{
+    if (orientationSamples === 0 && motionSamples === 0) {{
+      document.getElementById("status").innerHTML = `<span class="warning">No sensor events received.</span> Use backup controls or retry motion.`;
+      document.getElementById("motionTitle").textContent = "Backup Controls";
+      document.getElementById("motionHelp").textContent = "Use full screen, move on the left, and stroke buttons on the right.";
+      document.getElementById("retryMotion").classList.remove("hidden");
+      showFallbackControls(true);
+    }}
+  }}, 1800);
+}}
 async function requestMotionPermission() {{
   if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {{
     document.getElementById("status").innerHTML = `<span class="warning">This browser may block motion sensors on insecure HTTP.</span> Trying anyway...`;
@@ -582,6 +680,16 @@ document.querySelectorAll("[data-gesture]").forEach(button => {{
     sendGesture(gesture, sport);
   }});
 }});
+document.querySelectorAll("[data-move]").forEach(button => {{
+  button.addEventListener("click", () => {{
+    const move = button.dataset.move;
+    if (move === "left") sendFallbackMove(-1, fallbackY);
+    if (move === "right") sendFallbackMove(1, fallbackY);
+    if (move === "up") sendFallbackMove(fallbackX, -1);
+    if (move === "down") sendFallbackMove(fallbackX, 1);
+    if (move === "center") sendFallbackMove(0, 0);
+  }});
+}});
 document.getElementById("sportTennis").addEventListener("click", () => setSport("tennis"));
 document.getElementById("sportVolley").addEventListener("click", () => setSport("volleyball"));
 function setSport(sport) {{
@@ -593,6 +701,11 @@ function showFallbackControls(show) {{
   document.getElementById("fallbackPanel").classList.toggle("hidden", !show);
   document.getElementById("backupButtons").classList.toggle("hidden", !show);
   document.getElementById("motionPad").classList.toggle("hidden", show);
+}}
+function showScreen(screen) {{
+  document.getElementById("welcomeScreen").classList.toggle("hidden", screen !== "welcome");
+  document.getElementById("sportScreen").classList.toggle("hidden", screen !== "sport");
+  document.getElementById("motionScreen").classList.toggle("hidden", screen !== "motion");
 }}
 function clamp(value, min, max) {{
   return Math.max(min, Math.min(max, value));

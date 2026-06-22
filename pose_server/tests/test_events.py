@@ -3,7 +3,13 @@ import asyncio
 from pose_server.camera_devices import choose_camera, diagnose_camera_capture, list_available_cameras
 from pose_server.events import GestureEvent
 from pose_server.landmarks import LandmarkPoint, PoseFrame
-from pose_server.phone_motion import MotionInputHub, phone_page_html, player_from_path
+from pose_server.phone_motion import (
+    MotionInputHub,
+    phone_page_html,
+    player_from_path,
+    player_from_qr_path,
+    qr_png_bytes,
+)
 from pose_server.simulated_gestures import SIMULATED_TENNIS_SEQUENCE
 from pose_server.settings import (
     camera_default_index,
@@ -199,8 +205,13 @@ def test_motion_hub_reports_pairing_urls() -> None:
         "1": "http://192.168.1.20:8766/p1",
         "2": "http://192.168.1.20:8766/p2",
     }
+    assert hub.qr_image_urls() == {
+        "1": "http://192.168.1.20:8766/qr/p1.png",
+        "2": "http://192.168.1.20:8766/qr/p2.png",
+    }
     status = hub.status_payload("ready")
     assert status["pairing_urls"] == hub.pairing_urls()
+    assert status["qr_image_urls"] == hub.qr_image_urls()
     assert status["players"]["1"]["status"] == "waiting"
 
 
@@ -238,6 +249,16 @@ def test_phone_page_routes_players() -> None:
     assert player_from_path("/p2", {}) == 2
     assert player_from_path("/", {"player": ["2"]}) == 2
     assert "DeviceOrientationEvent" in phone_page_html(1, 8765)
+
+
+def test_phone_qr_paths_and_png_generation() -> None:
+    assert player_from_qr_path("/qr/p1.png") == 1
+    assert player_from_qr_path("/qr/p2.png") == 2
+    assert player_from_qr_path("/p1") is None
+
+    png = qr_png_bytes("http://192.168.1.184:8766/p1")
+    assert png.startswith(b"\x89PNG")
+    assert len(png) > 500
 
 
 def _pose_frame(

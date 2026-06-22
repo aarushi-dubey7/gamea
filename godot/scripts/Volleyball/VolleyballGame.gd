@@ -65,6 +65,7 @@ var _ball_in_flight := false
 var _ai_timer := -1.0
 var _point_reset_timer := -1.0
 var _rally_crosses := 0
+var _selected_avatar := {}
 
 
 func _ready() -> void:
@@ -114,6 +115,10 @@ func start_placeholder() -> void:
 func set_status_label(label: Label) -> void:
 	_status_label = label
 	_emit_status("Ready")
+
+
+func configure_avatar(avatar_config: Dictionary) -> void:
+	_selected_avatar = avatar_config.duplicate(true)
 
 
 func configure_teams(human_players: int, humans_same_team := true) -> void:
@@ -408,7 +413,11 @@ func _add_avatar(slot: Dictionary, color: Color) -> void:
 	var accent := Color(0.04, 0.18, 0.36) if color.b > color.r else Color(0.45, 0.08, 0.04)
 	var spawn: Vector3 = slot.get("spawn", Vector3.ZERO)
 	var facing := -1.0 if spawn.z > 0.0 else 1.0
-	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(slot_id, color, accent, facing, "volleyball")
+	var avatar: Node3D
+	if bool(slot.get("human_controlled", false)) and not _selected_avatar.is_empty():
+		avatar = PrimitiveAvatarFactory.create_avatar_from_config(slot_id, _selected_avatar, color, accent, facing, "volleyball")
+	else:
+		avatar = PrimitiveAvatarFactory.create_avatar(slot_id, color, accent, facing, "volleyball")
 	avatar.position = spawn - Vector3(0, 0.7, 0)
 	add_child(avatar)
 

@@ -33,6 +33,8 @@ const PLAYER_HIT_MIN_Z := 3.35
 const PLAYER_HIT_MAX_Z := 8.65
 const PLAYER_HIT_IDEAL_Z := 6.65
 const PLAYER_HIT_WINDOW := 1.85
+const AI_HIT_Z := -6.35
+const NET_CLEARANCE_Y := 0.92
 const MIN_GESTURE_CONFIDENCE := 0.55
 const PLAYER_MOVE_SPEED := 5.6
 const PLAYER_X_LIMIT := COURT_WIDTH * 0.42
@@ -60,8 +62,11 @@ var _last_feedback := "Serve with Space or a phone serve gesture."
 var _last_timing := "waiting"
 var _last_motion_summary := "no phone motion yet"
 var _point_reset_seconds := 0.0
+var _last_ball_position := SERVE_POSITION
+var _ai_return_count := 0
 var _last_left_tap_seconds := -10.0
 var _last_right_tap_seconds := -10.0
+var _selected_avatar := {}
 
 
 func _ready() -> void:
@@ -75,7 +80,14 @@ func set_status_label(label: Label) -> void:
 	_emit_status("Ready")
 
 
+func configure_avatar(avatar_config: Dictionary) -> void:
+	_selected_avatar = avatar_config.duplicate(true)
+
+
 func apply_settings(settings: Dictionary) -> void:
+	var selected_avatar: Variant = settings.get("selected_avatar", {})
+	if typeof(selected_avatar) == TYPE_DICTIONARY:
+		configure_avatar(selected_avatar as Dictionary)
 	var scoring: Dictionary = settings.get("scoring", {})
 	_points_to_win = int(scoring.get("points_to_win", 7))
 	_win_by_two = bool(scoring.get("win_by_two", false))
@@ -217,23 +229,35 @@ func _update_point_timer(delta: float) -> void:
 
 
 func _update_ball() -> void:
+	if _ball_body == null:
+		return
+	var previous_position := _last_ball_position
+	var current_position := _ball_body.position
 	if _state != STATE_RALLY:
+		_last_ball_position = current_position
 		return
 
-	if abs(_ball_body.position.x) > COURT_WIDTH * 0.58:
-		_end_point(_ball_body.position.z < 0.0, "Wide")
+	if _crossed_net_too_low(previous_position, current_position):
+		var player_won := current_position.z > previous_position.z
+		_end_point(player_won, "Net fault")
 		return
 
-	if _ball_body.position.z > COURT_LENGTH * 0.58:
+	if abs(current_position.x) > COURT_WIDTH * 0.58:
+		_end_point(current_position.z < 0.0, "Wide")
+		return
+
+	if current_position.z > COURT_LENGTH * 0.58:
 		_end_point(false, "Player missed long")
 		return
 
-	if _ball_body.position.z < -COURT_LENGTH * 0.58:
+	if current_position.z < -COURT_LENGTH * 0.58:
 		_end_point(true, "AI hit long")
 		return
 
-	if _ball_body.position.z < AI_Z + 1.0 and _ball_body.linear_velocity.z < 0.0:
+	if current_position.z < AI_HIT_Z and _ball_body.linear_velocity.z < 0.0:
 		_ai_return()
+
+	_last_ball_position = _ball_body.position
 
 
 func _try_serve(event: Dictionary) -> void:
@@ -264,6 +288,7 @@ func _serve(power: float, direction: float) -> void:
 		Vector3(direction * 1.15, 1.05, PLAYER_Z),
 		Vector3(direction * 2.6, 5.1 + power * 1.2, -10.2 - power * 2.4)
 	)
+	_last_ball_position = _ball_body.position
 	_last_timing = "serve"
 	_last_feedback = "Serve in. Get ready for the AI return."
 	_emit_status(_last_feedback)
@@ -312,16 +337,20 @@ func _try_player_hit(event: Dictionary) -> void:
 	var depth: float = -9.3 - power * 2.6 - timing_quality * 1.4
 
 	_ball_body.launch(Vector3(shot_x * 4.0, height, depth))
+	_last_ball_position = _ball_body.position
 	_last_timing = "good" if timing_quality >= 0.72 else "ok"
 	_last_feedback = "Hit %s: %s timing, power %.2f, aim %.2f" % [gesture, _last_timing, power, shot_x]
 	_emit_status(_last_feedback)
 
 
 func _ai_return() -> void:
-	_ai_target = Vector3(clamp(_ball_body.position.x, -PLAYER_X_LIMIT, PLAYER_X_LIMIT), 0, AI_Z - 1.0 + randf_range(-0.35, 0.35))
-	var target_x := randf_range(-2.1, 2.1)
+	_ai_return_count += 1
+	_ai_target = Vector3(clamp(_ball_body.position.x, -PLAYER_X_LIMIT, PLAYER_X_LIMIT), 0, AI_Z - 1.0)
+	var lane := -1.0 if _ai_return_count % 2 == 0 else 1.0
+	var target_x: float = clamp(lane * 1.65 - _ball_body.position.x * 0.25, -2.45, 2.45)
 	var cross_court: float = clamp(target_x - _ball_body.position.x, -3.0, 3.0)
-	_ball_body.launch(Vector3(cross_court * 0.9, randf_range(5.1, 6.3), randf_range(9.8, 11.8)))
+	_ball_body.launch(Vector3(cross_court * 0.82, 5.7, 10.7))
+	_last_ball_position = _ball_body.position
 	_last_feedback = "AI return. Swing as the ball reaches your side."
 	_last_timing = "incoming"
 	_emit_status(_last_feedback)
@@ -335,6 +364,7 @@ func _end_point(player_won: bool, reason := "Point ended") -> void:
 	else:
 		_score_ai += 1
 	_ball_body.stop_at(SERVE_POSITION)
+	_last_ball_position = _ball_body.position
 	if _has_match_winner():
 		_set_state(STATE_MATCH_ENDED)
 		_last_feedback = "Match ended: %s" % ("Player wins" if _score_player > _score_ai else "AI wins")
@@ -350,6 +380,7 @@ func _end_point(player_won: bool, reason := "Point ended") -> void:
 func _reset_point() -> void:
 	if _ball_body != null:
 		_ball_body.stop_at(SERVE_POSITION)
+		_last_ball_position = _ball_body.position
 	_player_target = Vector3(0, 0, PLAYER_Z + 1.0)
 	_ai_target = Vector3(0, 0, AI_Z - 1.0)
 	if _player_avatar != null:
@@ -456,7 +487,11 @@ func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color,
 
 func _add_avatar(node_name: String, position: Vector3, color: Color, facing: float) -> Node3D:
 	var accent := Color(0.06, 0.15, 0.35) if node_name == "Player" else Color(0.42, 0.06, 0.04)
-	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(node_name, color, accent, facing, "tennis")
+	var avatar: Node3D
+	if node_name == "Player" and not _selected_avatar.is_empty():
+		avatar = PrimitiveAvatarFactory.create_avatar_from_config(node_name, _selected_avatar, color, accent, facing, "tennis")
+	else:
+		avatar = PrimitiveAvatarFactory.create_avatar(node_name, color, accent, facing, "tennis")
 	avatar.position = position
 	add_child(avatar)
 	return avatar
@@ -498,6 +533,18 @@ func _cylinder_mesh(radius: float, height: float, radial_segments: int) -> Cylin
 func _on_ball_sleeping() -> void:
 	if _state == STATE_RALLY:
 		_end_point(_ball_body.position.z < 0.0, "Ball stopped")
+
+
+func _crossed_net_too_low(previous_position: Vector3, current_position: Vector3) -> bool:
+	if is_equal_approx(previous_position.z, current_position.z):
+		return false
+	var crossed_forward := previous_position.z > NET_Z and current_position.z <= NET_Z
+	var crossed_back := previous_position.z < NET_Z and current_position.z >= NET_Z
+	if not crossed_forward and not crossed_back:
+		return false
+	var crossing_ratio: float = clamp((NET_Z - previous_position.z) / (current_position.z - previous_position.z), 0.0, 1.0)
+	var crossing_y: float = lerp(previous_position.y, current_position.y, crossing_ratio)
+	return crossing_y < NET_CLEARANCE_Y
 
 
 func _material(color: Color) -> StandardMaterial3D:

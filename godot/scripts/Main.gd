@@ -2,6 +2,8 @@ extends Node3D
 
 const TennisGameScene := preload("res://scripts/TennisGame.gd")
 const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd")
+const AvatarCatalog := preload("res://scripts/Shared/AvatarCatalog.gd")
+const QrCodeTexture := preload("res://scripts/Shared/QrCodeTexture.gd")
 
 const SPORT_TENNIS := "tennis"
 const SPORT_VOLLEYBALL := "volleyball"
@@ -20,10 +22,13 @@ const SPORT_VOLLEYBALL := "volleyball"
 @onready var loading_hint: Label = $LoadingLayer/LoadingContent/LoadingHint
 
 var _selected_sport := SPORT_TENNIS
+var _selected_avatar_id := ""
+var _avatar_options := []
 var _player_count := 1
 var _vertical_split_screen := false
 var _active_game: Node
 var _sport_buttons: Dictionary = {}
+var _avatar_buttons: Dictionary = {}
 var _player_buttons: Dictionary = {}
 var _split_button: Button
 var _launch_button: Button
@@ -32,6 +37,10 @@ var _pairing_status_labels := {}
 var _pairing_url_labels := {}
 var _pairing_orientation_labels := {}
 var _pairing_qr_labels := {}
+var _pairing_qr_messages := {}
+var _pairing_qr_requests := {}
+var _pairing_qr_image_urls := {}
+var _pairing_qr_sources := {}
 var _last_orientation_by_player := {
 	1: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
 	2: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
@@ -68,6 +77,9 @@ func _load_defaults() -> void:
 	var settings: Dictionary = game_config.settings
 	var sports: Dictionary = settings.get("sports", {})
 	_selected_sport = str(sports.get("default", SPORT_TENNIS))
+	_avatar_options = AvatarCatalog.all()
+	var player: Dictionary = settings.get("player", {})
+	_selected_avatar_id = AvatarCatalog.resolve_avatar_id(str(player.get("avatar_id", AvatarCatalog.default_avatar_id())))
 	var multiplayer: Dictionary = settings.get("multiplayer", {})
 	if multiplayer.has("single_player_vs_ai"):
 		_player_count = 1 if bool(multiplayer.get("single_player_vs_ai", true)) else 2
@@ -115,6 +127,19 @@ func _build_shell_ui() -> void:
 	layout.add_child(player_row)
 	_player_buttons[1] = _add_choice_button(player_row, "1P vs AI", Callable(self, "_select_single_player"))
 	_player_buttons[2] = _add_choice_button(player_row, "2P Local", Callable(self, "_select_two_player"))
+
+	layout.add_child(_section_label("Character"))
+	var avatar_row := HBoxContainer.new()
+	avatar_row.add_theme_constant_override("separation", 10)
+	layout.add_child(avatar_row)
+	for avatar in _avatar_options:
+		if typeof(avatar) != TYPE_DICTIONARY:
+			continue
+		var avatar_config := avatar as Dictionary
+		var avatar_id := str(avatar_config.get("id", ""))
+		if avatar_id == "":
+			continue
+		_avatar_buttons[avatar_id] = _add_choice_button(avatar_row, AvatarCatalog.avatar_name(avatar_config), Callable(self, "_select_avatar").bind(avatar_id))
 
 	layout.add_child(_section_label("View"))
 	_split_button = _add_choice_button(layout, "Vertical Split Screen", Callable(self, "_toggle_split_screen"))
@@ -173,6 +198,11 @@ func _select_two_player() -> void:
 	_apply_shell_state()
 
 
+func _select_avatar(avatar_id: String) -> void:
+	_selected_avatar_id = avatar_id
+	_apply_shell_state()
+
+
 func _toggle_split_screen() -> void:
 	if _player_count == 2:
 		_vertical_split_screen = not _vertical_split_screen
@@ -184,18 +214,21 @@ func _apply_shell_state() -> void:
 		_sport_buttons[sport].button_pressed = sport == _selected_sport
 	for count in _player_buttons.keys():
 		_player_buttons[count].button_pressed = count == _player_count
+	for avatar_id in _avatar_buttons.keys():
+		_avatar_buttons[avatar_id].button_pressed = avatar_id == _selected_avatar_id
 	if _split_button != null:
 		_split_button.disabled = _player_count != 2
 		_split_button.button_pressed = _vertical_split_screen and _player_count == 2
 	if _status_badge != null:
 		var player_text := "single-player vs AI" if _player_count == 1 else "two-player local"
 		var view_text := "vertical split" if _vertical_split_screen and _player_count == 2 else "single camera"
-		_status_badge.text = "%s - %s - %s" % [_selected_sport.capitalize(), player_text, view_text]
+		var avatar_name := AvatarCatalog.avatar_name(AvatarCatalog.get_avatar(_selected_avatar_id))
+		_status_badge.text = "%s - %s - %s - %s" % [_selected_sport.capitalize(), avatar_name, player_text, view_text]
 	_update_pairing_mode_visibility()
 
 
 func _launch_selected_game() -> void:
-	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen)
+	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen, _selected_avatar_id)
 	shell_layer.visible = false
 	status_panel.visible = true
 	_clear_active_game()
@@ -233,10 +266,13 @@ func _finish_loading() -> void:
 func _start_tennis(settings: Dictionary) -> void:
 	var tennis_game := TennisGameScene.new()
 	tennis_game.name = "TennisGame"
-	add_child(tennis_game)
+	if tennis_game.has_method("configure_avatar"):
+		var avatar_config: Dictionary = settings.get("selected_avatar", {})
+		tennis_game.configure_avatar(avatar_config)
 	_active_game = tennis_game
 	tennis_game.status_changed.connect(_on_game_status_changed)
 	tennis_game.set_status_label(status_label)
+	add_child(tennis_game)
 	tennis_game.apply_settings(settings)
 
 
@@ -244,6 +280,9 @@ func _start_volleyball(settings: Dictionary) -> void:
 	var volleyball_game := VolleyballGameScene.new()
 	volleyball_game.name = "VolleyballGame"
 	volleyball_game.build_preview_on_ready = false
+	if volleyball_game.has_method("configure_avatar"):
+		var avatar_config: Dictionary = settings.get("selected_avatar", {})
+		volleyball_game.configure_avatar(avatar_config)
 	var multiplayer: Dictionary = settings.get("multiplayer", {})
 	volleyball_game.configure_teams(_player_count, bool(multiplayer.get("same_team_volleyball", true)))
 	add_child(volleyball_game)
@@ -294,8 +333,8 @@ func _on_pairing_changed(player_id: int, status: String, pairing_url: String, qr
 	if _pairing_url_labels.has(player_id):
 		_pairing_url_labels[player_id].text = pairing_url
 	if _pairing_qr_labels.has(player_id):
-		var qr_text := "QR from server" if qr_image_url != "" else "QR placeholder\nOpen URL below"
-		_pairing_qr_labels[player_id].text = qr_text
+		_set_pairing_qr_from_url(player_id, pairing_url)
+		_request_pairing_qr(player_id, qr_image_url)
 	_update_pairing_mode_visibility()
 
 
@@ -310,7 +349,7 @@ func _build_pairing_ui() -> void:
 	shell_root.add_child(panel)
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 6)
 	panel.add_child(layout)
 
 	var title := Label.new()
@@ -331,7 +370,7 @@ func _build_pairing_ui() -> void:
 		layout.add_child(card)
 
 		var card_layout := VBoxContainer.new()
-		card_layout.add_theme_constant_override("separation", 6)
+		card_layout.add_theme_constant_override("separation", 4)
 		card.add_child(card_layout)
 
 		var card_title := Label.new()
@@ -339,15 +378,32 @@ func _build_pairing_ui() -> void:
 		card_title.add_theme_font_size_override("font_size", 20)
 		card_layout.add_child(card_title)
 
-		var qr_label := Label.new()
-		qr_label.text = "QR placeholder\nOpen URL below"
-		qr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		qr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		qr_label.custom_minimum_size = Vector2(190, 78)
-		qr_label.add_theme_stylebox_override("normal", _compact_panel_style(Color(0.97, 0.98, 0.92, 0.92), Color(0.08, 0.12, 0.16, 0.55)))
-		qr_label.add_theme_color_override("font_color", Color(0.06, 0.08, 0.1))
-		card_layout.add_child(qr_label)
-		_pairing_qr_labels[player_id] = qr_label
+		var qr_frame := PanelContainer.new()
+		qr_frame.custom_minimum_size = Vector2(190, 124)
+		qr_frame.add_theme_stylebox_override("panel", _compact_panel_style(Color(1, 1, 1, 0.96), Color(0.08, 0.12, 0.16, 0.55)))
+		card_layout.add_child(qr_frame)
+
+		var qr_texture := TextureRect.new()
+		qr_texture.custom_minimum_size = Vector2(112, 112)
+		qr_texture.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		qr_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		qr_frame.add_child(qr_texture)
+		_pairing_qr_labels[player_id] = qr_texture
+
+		var qr_message := Label.new()
+		qr_message.text = ""
+		qr_message.visible = false
+		qr_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		qr_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		qr_message.add_theme_color_override("font_color", Color(0.06, 0.08, 0.1))
+		qr_message.add_theme_font_size_override("font_size", 16)
+		qr_frame.add_child(qr_message)
+		_pairing_qr_messages[player_id] = qr_message
+
+		var qr_request := HTTPRequest.new()
+		qr_request.request_completed.connect(_on_pairing_qr_request_completed.bind(player_id))
+		add_child(qr_request)
+		_pairing_qr_requests[player_id] = qr_request
 
 		var status := Label.new()
 		status.text = "Status: waiting"
@@ -367,6 +423,13 @@ func _build_pairing_ui() -> void:
 		orientation.add_theme_font_size_override("font_size", 14)
 		card_layout.add_child(orientation)
 		_pairing_orientation_labels[player_id] = orientation
+
+		_on_pairing_changed(
+			player_id,
+			motion_input_client.get_player_status(player_id),
+			motion_input_client.get_pairing_url(player_id),
+			motion_input_client.get_qr_image_url(player_id)
+		)
 
 
 func _update_pairing_mode_visibility() -> void:
@@ -389,6 +452,66 @@ func _update_orientation_label(player_id: int) -> void:
 		float(orientation.get("beta", 0.0)),
 		float(orientation.get("gamma", 0.0)),
 	]
+
+
+func _request_pairing_qr(player_id: int, qr_image_url: String) -> void:
+	if qr_image_url == "" or not _pairing_qr_requests.has(player_id):
+		return
+	if str(_pairing_qr_image_urls.get(player_id, "")) == qr_image_url:
+		return
+	_pairing_qr_image_urls[player_id] = qr_image_url
+	var request: HTTPRequest = _pairing_qr_requests[player_id]
+	if request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		request.cancel_request()
+	var error := request.request(qr_image_url)
+	if error != OK:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+
+
+func _on_pairing_qr_request_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray,
+	player_id: int
+) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	if body.size() < 8 or body.slice(0, 4) != PackedByteArray([0x89, 0x50, 0x4e, 0x47]):
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	var image := Image.new()
+	if image.load_png_from_buffer(body) != OK:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	if _pairing_qr_labels.has(player_id):
+		var qr_texture: TextureRect = _pairing_qr_labels[player_id]
+		qr_texture.texture = ImageTexture.create_from_image(image)
+		_set_pairing_qr_message(player_id, "")
+
+
+func _set_pairing_qr_from_url(player_id: int, pairing_url: String) -> void:
+	if pairing_url == "" or not _pairing_qr_labels.has(player_id):
+		return
+	if str(_pairing_qr_sources.get(player_id, "")) == pairing_url:
+		return
+	var qr_texture: TextureRect = _pairing_qr_labels[player_id]
+	qr_texture.texture = QrCodeTexture.create_texture(pairing_url)
+	_pairing_qr_sources[player_id] = pairing_url
+	_set_pairing_qr_message(player_id, "")
+
+
+func _set_pairing_qr_message(player_id: int, message: String) -> void:
+	if not _pairing_qr_messages.has(player_id):
+		return
+	var label: Label = _pairing_qr_messages[player_id]
+	label.text = message
+	label.visible = message != ""
 
 
 func _frame_preview_cameras() -> void:

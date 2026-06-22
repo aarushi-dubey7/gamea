@@ -2,5 +2,5 @@ opencv-python
 mediapipe
 numpy
 websockets
+qrcode[pil]
 pytest
-

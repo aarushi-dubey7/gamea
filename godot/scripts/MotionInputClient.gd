@@ -49,6 +49,11 @@ func get_pairing_url(player_id: int) -> String:
 	return str(_player_status.get(normalized, {}).get("pairing_url", ""))
 
 
+func get_qr_image_url(player_id: int) -> String:
+	var normalized := _normalized_player_id({"player_id": player_id})
+	return str(_player_status.get(normalized, {}).get("qr_image_url", ""))
+
+
 func get_player_status(player_id: int) -> String:
 	var normalized := _normalized_player_id({"player_id": player_id})
 	return str(_player_status.get(normalized, {}).get("status", "waiting"))
@@ -171,6 +176,7 @@ func _set_all_player_status(status: String) -> void:
 
 func _set_player_pairing_url(player_id: int, pairing_url: String) -> void:
 	_player_status[player_id]["pairing_url"] = pairing_url
+	_player_status[player_id]["qr_image_url"] = _qr_image_url_for_pairing_url(pairing_url, player_id)
 	_emit_pairing_changed(player_id)
 
 
@@ -190,3 +196,11 @@ func _is_valid_gesture(event: Dictionary) -> bool:
 
 func _normalized_player_id(event: Dictionary) -> int:
 	return clampi(int(event.get("player_id", 1)), 1, 2)
+
+
+func _qr_image_url_for_pairing_url(pairing_url: String, player_id: int) -> String:
+	var marker := "/p%d" % player_id
+	var marker_index := pairing_url.rfind(marker)
+	if marker_index < 0:
+		return "%s/qr/p%d.png" % [fallback_pairing_base_url, player_id]
+	return "%s/qr/p%d.png" % [pairing_url.substr(0, marker_index), player_id]

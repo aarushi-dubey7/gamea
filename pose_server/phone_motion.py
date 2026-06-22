@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import socket
 import threading
@@ -63,10 +64,17 @@ class MotionInputHub:
             for player_id in (1, 2)
         }
 
+    def qr_image_urls(self) -> dict[str, str]:
+        return {
+            str(player_id): f"http://{self.pairing_host}:{self.phone_port}/qr/p{player_id}.png"
+            for player_id in (1, 2)
+        }
+
     def status_payload(self, status: str) -> dict[str, object]:
         return status_event(
             status,
             pairing_urls=self.pairing_urls(),
+            qr_image_urls=self.qr_image_urls(),
             players={str(player_id): state.to_dict() for player_id, state in self.players.items()},
         )
 
@@ -165,6 +173,7 @@ class MotionInputHub:
             "player_id": player_id,
             "status": self.players[player_id].status,
             "pairing_url": self.pairing_urls()[str(player_id)],
+            "qr_image_url": self.qr_image_urls()[str(player_id)],
             "timestamp": monotonic(),
         }
 
@@ -192,12 +201,19 @@ class PhonePageServer:
 
     def _handler_type(self) -> type[BaseHTTPRequestHandler]:
         websocket_port = self.websocket_port
+        pairing_host = self.pairing_host
+        phone_port = self.port
 
         class PhoneRequestHandler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
                 if parsed.path == "/health":
                     self._send_text("ok", "text/plain")
+                    return
+                qr_player_id = player_from_qr_path(parsed.path)
+                if qr_player_id is not None:
+                    pairing_url = f"http://{pairing_host}:{phone_port}/p{qr_player_id}"
+                    self._send_bytes(qr_png_bytes(pairing_url), "image/png")
                     return
                 player_id = player_from_path(parsed.path, parse_qs(parsed.query))
                 if player_id is None:
@@ -212,11 +228,15 @@ class PhonePageServer:
 
             def _send_text(self, body: str, content_type: str) -> None:
                 encoded = body.encode("utf-8")
+                self._send_bytes(encoded, f"{content_type}; charset=utf-8")
+
+            def _send_bytes(self, body: bytes, content_type: str) -> None:
                 self.send_response(200)
-                self.send_header("Content-Type", f"{content_type}; charset=utf-8")
-                self.send_header("Content-Length", str(len(encoded)))
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(encoded)
+                self.wfile.write(body)
 
         return PhoneRequestHandler
 
@@ -317,6 +337,26 @@ connect();
 </script>
 </body>
 </html>"""
+
+
+def player_from_qr_path(path: str) -> int | None:
+    if path in ("/qr/p1.png", "/qr/player1.png"):
+        return 1
+    if path in ("/qr/p2.png", "/qr/player2.png"):
+        return 2
+    return None
+
+
+def qr_png_bytes(data: str) -> bytes:
+    import qrcode
+
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=3)
+    qr.add_data(data)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
 
 
 def player_from_path(path: str, query: dict[str, list[str]]) -> int | None:

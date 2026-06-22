@@ -250,7 +250,7 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Sports P{player_id}</title>
 <style>
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; }}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; }}
 main {{ min-height: 100vh; display: grid; gap: 18px; align-content: center; padding: 24px; }}
 h1 {{ margin: 0; font-size: 34px; }}
 .panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 18px; background: #17242d; }}
@@ -258,6 +258,11 @@ h1 {{ margin: 0; font-size: 34px; }}
 button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-weight: 700; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
 #permission {{ background: #c8f56f; color: #101820; }}
+#pad {{ position: relative; height: 180px; border-radius: 12px; background: #0d151b; border: 1px solid #38586a; overflow: hidden; touch-action: none; }}
+#pad::before {{ content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #38586a; }}
+#pad::after {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #38586a; }}
+#stick {{ position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; left: 50%; top: 50%; border-radius: 50%; background: #c8f56f; box-shadow: 0 8px 24px rgba(0,0,0,.35); }}
+.hint {{ margin: 8px 0 0; color: #b9c8d0; }}
 </style>
 </head>
 <body>
@@ -271,6 +276,10 @@ button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-we
 <div>Alpha <span id="alpha">0</span></div>
 <div>Beta <span id="beta">0</span></div>
 <div>Gamma <span id="gamma">0</span></div>
+</section>
+<section class="panel">
+<div id="pad"><div id="stick"></div></div>
+<p class="hint">Drag the pad to move if motion sensors do not update.</p>
 </section>
 <section class="buttons">
 <button data-gesture="serve">Serve</button>
@@ -288,6 +297,8 @@ let reconnectEnabled = false;
 let motionDenied = false;
 let lastSend = 0;
 let lastSwing = 0;
+let orientationSamples = 0;
+let sensorTimer = 0;
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
 function connect() {{
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
@@ -314,16 +325,24 @@ function updateReadout() {{
   document.getElementById("beta").textContent = latest.beta.toFixed(1);
   document.getElementById("gamma").textContent = latest.gamma.toFixed(1);
 }}
+function motionPayload(extra = {{}}) {{
+  return Object.assign({{
+    direction: Math.max(-1, Math.min(1, latest.gamma / 45)),
+    power: 0.65,
+    confidence: 0.8
+  }}, extra);
+}}
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
-  send({{gesture, sport, power, confidence: 0.92, direction: Math.max(-1, Math.min(1, latest.gamma / 45))}});
+  send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
 }}
 window.addEventListener("deviceorientation", event => {{
+  orientationSamples += 1;
   latest = {{alpha: event.alpha || 0, beta: event.beta || 0, gamma: event.gamma || 0}};
   updateReadout();
   const now = Date.now();
   if (now - lastSend > 60) {{
     lastSend = now;
-    send({{direction: Math.max(-1, Math.min(1, latest.gamma / 45)), confidence: 0.8}});
+    send(motionPayload());
   }}
 }});
 window.addEventListener("devicemotion", event => {{
@@ -349,10 +368,47 @@ document.getElementById("permission").addEventListener("click", async () => {{
   motionDenied = false;
   document.getElementById("status").textContent = "Motion enabled, connecting...";
   connect();
+  clearTimeout(sensorTimer);
+  sensorTimer = setTimeout(() => {{
+    if (orientationSamples === 0) {{
+      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use the drag pad.";
+    }}
+  }}, 1800);
 }});
 document.querySelectorAll("[data-gesture]").forEach(button => {{
   button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
 }});
+const pad = document.getElementById("pad");
+const stick = document.getElementById("stick");
+function updatePad(clientX, clientY) {{
+  const rect = pad.getBoundingClientRect();
+  const x = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
+  const y = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
+  stick.style.left = `${{50 + x * 42}}%`;
+  stick.style.top = `${{50 + y * 42}}%`;
+  latest.gamma = x * 45;
+  latest.beta = y * 32 - 8;
+  updateReadout();
+  send(motionPayload({{direction: x, confidence: 0.9}}));
+}}
+function resetPad() {{
+  stick.style.left = "50%";
+  stick.style.top = "50%";
+  latest.gamma = 0;
+  latest.beta = 0;
+  updateReadout();
+  send(motionPayload({{direction: 0, confidence: 0.75}}));
+}}
+pad.addEventListener("pointerdown", event => {{
+  pad.setPointerCapture(event.pointerId);
+  connect();
+  updatePad(event.clientX, event.clientY);
+}});
+pad.addEventListener("pointermove", event => {{
+  if (event.buttons) updatePad(event.clientX, event.clientY);
+}});
+pad.addEventListener("pointerup", resetPad);
+pad.addEventListener("pointercancel", resetPad);
 </script>
 </body>
 </html>"""

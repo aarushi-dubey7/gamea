@@ -3,6 +3,7 @@ extends Node3D
 const TennisGameScene := preload("res://scripts/TennisGame.gd")
 const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd")
 const AvatarCatalog := preload("res://scripts/Shared/AvatarCatalog.gd")
+const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
 const QrCodeTexture := preload("res://scripts/Shared/QrCodeTexture.gd")
 
 const SPORT_TENNIS := "tennis"
@@ -34,6 +35,10 @@ var _setup_scroll: ScrollContainer
 var _setup_layout: GridContainer
 var _mode_panel: PanelContainer
 var _pairing_panel: PanelContainer
+var _avatar_preview_viewport: SubViewport
+var _avatar_preview_name: Label
+var _avatar_preview_details: Label
+var _avatar_preview_swatches: HBoxContainer
 var _split_button: Button
 var _launch_button: Button
 var _hud_actions: HBoxContainer
@@ -158,6 +163,7 @@ func _build_shell_ui() -> void:
 	_player_buttons[2] = _add_choice_button(player_row, "2P Local", Callable(self, "_select_two_player"))
 
 	layout.add_child(_section_label("Character"))
+	layout.add_child(_build_selected_avatar_panel())
 	var avatar_row := _choice_row()
 	layout.add_child(avatar_row)
 	for avatar in _avatar_options:
@@ -167,7 +173,7 @@ func _build_shell_ui() -> void:
 		var avatar_id := str(avatar_config.get("id", ""))
 		if avatar_id == "":
 			continue
-		_avatar_buttons[avatar_id] = _add_choice_button(avatar_row, AvatarCatalog.avatar_name(avatar_config), Callable(self, "_select_avatar").bind(avatar_id))
+		_avatar_buttons[avatar_id] = _add_avatar_card(avatar_row, avatar_config)
 
 	layout.add_child(_section_label("View"))
 	_split_button = _add_choice_button(layout, "Vertical Split Screen", Callable(self, "_toggle_split_screen"))
@@ -213,6 +219,243 @@ func _add_choice_button(parent: Node, text: String, callback: Callable) -> Butto
 	return button
 
 
+func _build_selected_avatar_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "SelectedAvatarPanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size = Vector2(0, 170)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.17, 0.20, 0.86), Color(0.72, 0.88, 0.84, 0.55)))
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	panel.add_child(row)
+
+	var preview := _avatar_preview_container(AvatarCatalog.get_avatar(_selected_avatar_id), Vector2(132, 150), "SelectedAvatarPreview")
+	row.add_child(preview)
+	_avatar_preview_viewport = preview.get_node("Viewport") as SubViewport
+
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 8)
+	row.add_child(copy)
+
+	var kicker := Label.new()
+	kicker.text = "Selected player"
+	kicker.add_theme_font_size_override("font_size", 13)
+	kicker.add_theme_color_override("font_color", Color(0.72, 0.85, 0.86))
+	copy.add_child(kicker)
+
+	_avatar_preview_name = Label.new()
+	_avatar_preview_name.add_theme_font_size_override("font_size", 30)
+	copy.add_child(_avatar_preview_name)
+
+	_avatar_preview_details = Label.new()
+	_avatar_preview_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_avatar_preview_details.add_theme_font_size_override("font_size", 15)
+	copy.add_child(_avatar_preview_details)
+
+	_avatar_preview_swatches = HBoxContainer.new()
+	_avatar_preview_swatches.add_theme_constant_override("separation", 6)
+	copy.add_child(_avatar_preview_swatches)
+	return panel
+
+
+func _add_avatar_card(parent: Node, avatar_config: Dictionary) -> Button:
+	var avatar_id := str(avatar_config.get("id", ""))
+	var button := Button.new()
+	button.name = "Avatar%sCard" % avatar_id.capitalize()
+	button.toggle_mode = true
+	button.text = ""
+	button.custom_minimum_size = Vector2(166, 196)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.clip_contents = true
+	button.add_theme_stylebox_override("normal", _button_card_style(Color(0.12, 0.15, 0.18, 0.88), Color(0.48, 0.58, 0.60, 0.6)))
+	button.add_theme_stylebox_override("hover", _button_card_style(Color(0.15, 0.20, 0.23, 0.94), Color(0.78, 0.92, 0.86, 0.9)))
+	button.add_theme_stylebox_override("pressed", _button_card_style(Color(0.16, 0.23, 0.24, 0.96), Color(0.88, 1.0, 0.78, 0.95)))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.pressed.connect(Callable(self, "_select_avatar").bind(avatar_id))
+	parent.add_child(button)
+
+	var layout := VBoxContainer.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layout.offset_left = 10
+	layout.offset_top = 10
+	layout.offset_right = -10
+	layout.offset_bottom = -10
+	layout.add_theme_constant_override("separation", 8)
+	button.add_child(layout)
+
+	layout.add_child(_avatar_preview_container(avatar_config, Vector2(146, 118), "Avatar%sPreview" % avatar_id.capitalize()))
+
+	var name := Label.new()
+	name.text = AvatarCatalog.avatar_name(avatar_config)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.add_theme_font_size_override("font_size", 18)
+	layout.add_child(name)
+
+	var detail := Label.new()
+	detail.text = _avatar_short_detail(avatar_config)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail.add_theme_font_size_override("font_size", 12)
+	detail.add_theme_color_override("font_color", Color(0.74, 0.82, 0.80))
+	layout.add_child(detail)
+
+	layout.add_child(_avatar_swatch_row(avatar_config, true))
+	return button
+
+
+func _avatar_preview_container(avatar_config: Dictionary, size: Vector2, node_name: String) -> SubViewportContainer:
+	var container := SubViewportContainer.new()
+	container.name = node_name
+	container.custom_minimum_size = size
+	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var viewport := SubViewport.new()
+	viewport.name = "Viewport"
+	viewport.size = Vector2i(int(size.x), int(size.y))
+	viewport.transparent_bg = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.world_3d = _avatar_preview_world()
+	container.add_child(viewport)
+	_populate_avatar_viewport(viewport, avatar_config)
+	return container
+
+
+func _avatar_preview_world() -> World3D:
+	var world := World3D.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.07, 0.12, 0.15)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.62, 0.76, 0.82)
+	environment.ambient_light_energy = 0.7
+	world.environment = environment
+	return world
+
+
+func _populate_avatar_viewport(viewport: SubViewport, avatar_config: Dictionary) -> void:
+	for child in viewport.get_children():
+		viewport.remove_child(child)
+		child.free()
+
+	var root := Node3D.new()
+	root.name = "PreviewRoot"
+	viewport.add_child(root)
+
+	var floor := MeshInstance3D.new()
+	floor.name = "PreviewFloor"
+	var floor_mesh := CylinderMesh.new()
+	floor_mesh.top_radius = 0.72
+	floor_mesh.bottom_radius = 0.72
+	floor_mesh.height = 0.035
+	floor_mesh.radial_segments = 24
+	floor.mesh = floor_mesh
+	floor.position = Vector3(0, -0.02, 0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.06, 0.10, 0.12, 0.58)
+	floor_material.roughness = 0.9
+	floor_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	floor.material_override = floor_material
+	root.add_child(floor)
+
+	var avatar := PrimitiveAvatarFactory.create_avatar_from_config(
+		"CharacterPreview",
+		avatar_config,
+		_color_from_avatar(avatar_config, "uniform_color", Color(0.2, 0.45, 0.95)),
+		_color_from_avatar(avatar_config, "accent_color", Color(0.08, 0.16, 0.28)),
+		-1.0,
+		"tennis"
+	)
+	avatar.position = Vector3(0, 0, 0)
+	avatar.rotation_degrees.y = -18.0
+	root.add_child(avatar)
+
+	var light := DirectionalLight3D.new()
+	light.name = "PreviewKeyLight"
+	light.light_energy = 1.65
+	light.rotation_degrees = Vector3(-48, -28, 0)
+	root.add_child(light)
+
+	var fill := OmniLight3D.new()
+	fill.name = "PreviewFillLight"
+	fill.light_energy = 0.55
+	fill.omni_range = 4.0
+	fill.position = Vector3(-1.5, 2.0, 1.4)
+	root.add_child(fill)
+
+	var camera := Camera3D.new()
+	camera.name = "PreviewCamera"
+	camera.current = true
+	camera.fov = 34.0
+	camera.look_at_from_position(Vector3(0, 1.12, 4.45), Vector3(0, 0.95, 0), Vector3.UP)
+	root.add_child(camera)
+
+
+func _avatar_swatch_row(avatar_config: Dictionary, centered: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	if centered:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for key in ["uniform_color", "accent_color", "skin_color"]:
+		var swatch := ColorRect.new()
+		swatch.custom_minimum_size = Vector2(22, 10)
+		swatch.color = _color_from_avatar(avatar_config, key, Color(0.8, 0.82, 0.78))
+		row.add_child(swatch)
+	return row
+
+
+func _color_from_avatar(avatar_config: Dictionary, key: String, fallback: Color) -> Color:
+	var value: Variant = avatar_config.get(key, fallback)
+	if typeof(value) == TYPE_COLOR:
+		return value
+	if typeof(value) == TYPE_STRING and str(value) != "":
+		return Color.html(str(value))
+	return fallback
+
+
+func _avatar_short_detail(avatar_config: Dictionary) -> String:
+	var headwear := str(avatar_config.get("headwear", ""))
+	if headwear == "":
+		return "Classic kit"
+	return "%s kit" % headwear.capitalize()
+
+
+func _update_selected_avatar_preview() -> void:
+	var avatar_config := AvatarCatalog.get_avatar(_selected_avatar_id)
+	if _avatar_preview_viewport != null:
+		_populate_avatar_viewport(_avatar_preview_viewport, avatar_config)
+	if _avatar_preview_name != null:
+		_avatar_preview_name.text = AvatarCatalog.avatar_name(avatar_config)
+	if _avatar_preview_details != null:
+		_avatar_preview_details.text = "%s, %.0f%% height, match-ready tennis gear." % [
+			_avatar_short_detail(avatar_config),
+			float(avatar_config.get("height_scale", 1.0)) * 100.0,
+		]
+	if _avatar_preview_swatches != null:
+		for child in _avatar_preview_swatches.get_children():
+			_avatar_preview_swatches.remove_child(child)
+			child.free()
+		var swatches := _avatar_swatch_row(avatar_config)
+		for swatch in swatches.get_children():
+			swatches.remove_child(swatch)
+			_avatar_preview_swatches.add_child(swatch)
+		swatches.free()
+
+
+func _button_card_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(8)
+	return style
+
+
 func _select_tennis() -> void:
 	_selected_sport = SPORT_TENNIS
 	_apply_shell_state()
@@ -252,6 +495,7 @@ func _apply_shell_state() -> void:
 		_player_buttons[count].button_pressed = count == _player_count
 	for avatar_id in _avatar_buttons.keys():
 		_avatar_buttons[avatar_id].button_pressed = avatar_id == _selected_avatar_id
+	_update_selected_avatar_preview()
 	if _split_button != null:
 		_split_button.disabled = _player_count != 2
 		_split_button.button_pressed = _vertical_split_screen and _player_count == 2

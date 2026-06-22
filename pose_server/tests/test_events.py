@@ -254,6 +254,9 @@ def test_phone_page_routes_players() -> None:
     assert 'result !== "granted"' in html
     assert "Motion permission denied" in html
     assert "motionDenied ? \"Motion denied; gesture buttons connected.\"" in html
+    assert "Motion sensors are blocked; use the drag pad." in html
+    assert "Drag the pad to move" in html
+    assert "updatePad" in html
     assert "connect();" in html
 
 

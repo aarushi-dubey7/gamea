@@ -51,6 +51,8 @@ const PLAYER_REACH_IDEAL_X := 1.05
 const PLAYER_REACH_MAX_X := 2.85
 const PLAYER_REACH_LOW_Y := 0.55
 const PLAYER_REACH_HIGH_Y := 3.1
+const PHONE_LATERAL_DEADZONE := 0.08
+const PHONE_DEPTH_RANGE := 2.0
 
 var _ball: MeshInstance3D
 var _ball_body: RigidBody3D
@@ -153,6 +155,8 @@ func handle_motion_event(event: Dictionary) -> void:
 	var gamma := float(event.get("gamma", 0.0))
 	var direction: float = clamp(float(event.get("direction", gamma / 45.0)), -1.0, 1.0)
 	_set_aim(player_id, direction)
+	if player_id == 1:
+		_apply_phone_player_target(direction, beta)
 	_last_motion_summary = "P%d a %.0f b %.0f g %.0f" % [player_id, alpha, beta, gamma]
 	_emit_status(_last_feedback)
 
@@ -697,6 +701,13 @@ func _aim_for_player(player_id: int) -> float:
 
 func _set_aim(player_id: int, value: float) -> void:
 	_aim_by_player[_event_player_id({"player_id": player_id})] = clamp(value, -1.0, 1.0)
+
+
+func _apply_phone_player_target(direction: float, beta: float) -> void:
+	var lateral := 0.0 if abs(direction) < PHONE_LATERAL_DEADZONE else direction
+	_player_target.x = clamp(lateral * PLAYER_X_LIMIT, -PLAYER_X_LIMIT, PLAYER_X_LIMIT)
+	var depth_offset: float = clamp((beta + 8.0) / 36.0, -1.0, 1.0) * PHONE_DEPTH_RANGE
+	_player_target.z = clamp(PLAYER_Z + 1.0 + depth_offset, PLAYER_Z_MIN, PLAYER_Z_MAX)
 
 
 func _set_state(next_state: String) -> void:

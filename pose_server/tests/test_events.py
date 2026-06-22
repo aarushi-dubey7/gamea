@@ -228,6 +228,9 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
                 "power": 0.9,
                 "accel_strength": 10.5,
                 "rotation_speed": 240,
+                "motion_x": 3.2,
+                "motion_y": -1.4,
+                "motion_z": 0.7,
             },
         )
         motion = await asyncio.wait_for(hub.next_event(), timeout=0.1)
@@ -241,6 +244,9 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
     assert motion["direction"] == 1.0
     assert motion["accel_strength"] == 10.5
     assert motion["rotation_speed"] == 240
+    assert motion["motion_x"] == 3.2
+    assert motion["motion_y"] == -1.4
+    assert motion["motion_z"] == 0.7
     assert "gesture" not in motion
     assert gesture["type"] == "gesture"
     assert gesture["sport"] == "tennis"
@@ -248,6 +254,9 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
     assert gesture["source"] == "phone"
     assert gesture["accel_strength"] == 10.5
     assert gesture["rotation_speed"] == 240
+    assert gesture["motion_x"] == 3.2
+    assert gesture["motion_y"] == -1.4
+    assert gesture["motion_z"] == 0.7
 
 
 def test_phone_page_routes_players() -> None:
@@ -257,15 +266,19 @@ def test_phone_page_routes_players() -> None:
     html = phone_page_html(1, 8765)
     assert "DeviceMotionEvent" in html
     assert "DeviceOrientationEvent" in html
-    assert "Tap Enable Motion to connect." in html
+    assert "Tap Enable Motion." in html
     assert 'result !== "granted"' in html
     assert "Motion permission denied" in html
-    assert "motionDenied ? \"Motion denied; gesture buttons connected.\"" in html
-    assert "Motion sensors are blocked; use gesture buttons." in html
+    assert "backup buttons connected" in html
+    assert "No sensor events received." in html
     assert "Calibrate" in html
     assert "classifyTennisSwing" in html
+    assert "classifyVolleyballSwing" in html
+    assert "Promise.all(requests)" in html
     assert "accel_strength" in html
     assert "rotation_speed" in html
+    assert "motion_x" in html
+    assert "sportTennis" in html
     assert "Drag the pad to move" not in html
     assert "updatePad" not in html
     assert "connect();" in html

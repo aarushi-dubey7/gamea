@@ -104,6 +104,9 @@ func _handle_motion_event(event: Dictionary) -> void:
 	event["rotation_speed"] = max(0.0, float(event.get("rotation_speed", 0.0)))
 	event["tilt_x"] = float(event.get("tilt_x", event["gamma"]))
 	event["tilt_y"] = float(event.get("tilt_y", event["beta"]))
+	event["motion_x"] = float(event.get("motion_x", 0.0))
+	event["motion_y"] = float(event.get("motion_y", 0.0))
+	event["motion_z"] = float(event.get("motion_z", 0.0))
 	event["source"] = str(event.get("source", "phone"))
 	_last_motion_by_player[event["player_id"]] = event.duplicate(true)
 	motion_received.emit(event)
@@ -135,6 +138,9 @@ func _emit_phone_gesture(event: Dictionary) -> void:
 		"gamma": float(event.get("gamma", 0.0)),
 		"accel_strength": max(0.0, float(event.get("accel_strength", 0.0))),
 		"rotation_speed": max(0.0, float(event.get("rotation_speed", 0.0))),
+		"motion_x": float(event.get("motion_x", 0.0)),
+		"motion_y": float(event.get("motion_y", 0.0)),
+		"motion_z": float(event.get("motion_z", 0.0)),
 	}
 	gesture_received.emit(gesture)
 

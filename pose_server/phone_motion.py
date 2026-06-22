@@ -138,6 +138,9 @@ class MotionInputHub:
             "rotation_speed": max(0.0, float_value(payload.get("rotation_speed", 0.0))),
             "tilt_x": float_value(payload.get("tilt_x", gamma)),
             "tilt_y": float_value(payload.get("tilt_y", beta)),
+            "motion_x": float_value(payload.get("motion_x", 0.0)),
+            "motion_y": float_value(payload.get("motion_y", 0.0)),
+            "motion_z": float_value(payload.get("motion_z", 0.0)),
             "source": "phone",
             "timestamp": monotonic(),
         }
@@ -161,6 +164,9 @@ class MotionInputHub:
                 "source": "phone",
                 "accel_strength": float(motion_event["accel_strength"]),
                 "rotation_speed": float(motion_event["rotation_speed"]),
+                "motion_x": float(motion_event["motion_x"]),
+                "motion_y": float(motion_event["motion_y"]),
+                "motion_z": float(motion_event["motion_z"]),
             }
         return {
             "type": "gesture",
@@ -175,6 +181,9 @@ class MotionInputHub:
             "source": "phone",
             "accel_strength": float(motion_event["accel_strength"]),
             "rotation_speed": float(motion_event["rotation_speed"]),
+            "motion_x": float(motion_event["motion_x"]),
+            "motion_y": float(motion_event["motion_y"]),
+            "motion_z": float(motion_event["motion_z"]),
             "timestamp": monotonic(),
         }
 
@@ -261,42 +270,66 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Sports P{player_id}</title>
 <style>
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; }}
-main {{ min-height: 100vh; display: grid; gap: 18px; align-content: center; padding: 24px; }}
-h1 {{ margin: 0; font-size: 34px; }}
-.panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 18px; background: #17242d; }}
-.readout {{ font-size: 22px; line-height: 1.5; }}
-button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-weight: 700; }}
-.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
-#permission {{ background: #c8f56f; color: #101820; }}
-#calibrate {{ background: #9fd7ff; color: #101820; }}
-.hint {{ margin: 8px 0 0; color: #b9c8d0; }}
-.meter {{ height: 12px; border-radius: 999px; background: #0d151b; overflow: hidden; border: 1px solid #38586a; }}
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; overscroll-behavior: none; }}
+main {{ min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 38vw) 1fr; gap: 18px; padding: 16px; }}
+h1 {{ margin: 0; font-size: 28px; line-height: 1; }}
+.panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 14px; background: #17242d; }}
+.left {{ display: grid; gap: 12px; align-content: stretch; }}
+.right {{ display: grid; gap: 12px; align-content: stretch; }}
+.readout {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 18px; line-height: 1.25; }}
+.readout div {{ min-width: 0; }}
+.readout strong {{ display: block; color: #b9c8d0; font-size: 12px; font-weight: 700; text-transform: uppercase; }}
+button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-weight: 800; min-height: 56px; }}
+.primary {{ background: #c8f56f; color: #101820; }}
+.secondary {{ background: #9fd7ff; color: #101820; }}
+.toggle {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
+.toggle button {{ background: #0d151b; color: #b9c8d0; border: 1px solid #38586a; }}
+.toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
+.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; }}
+.buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); }}
+.hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
+.meter {{ height: 12px; border-radius: 999px; background: #0d151b; overflow: hidden; border: 1px solid #38586a; grid-column: 1 / -1; }}
 .meter > span {{ display: block; height: 100%; width: 0%; background: #c8f56f; transition: width .08s linear; }}
+.warning {{ color: #ffd479; }}
+@media (orientation: portrait) {{
+  main {{ grid-template-columns: 1fr; }}
+  .buttons button {{ min-height: 74px; }}
+}}
 </style>
 </head>
 <body>
 <main>
-<h1>Player {player_id}</h1>
-<section class="panel">
-<p id="status">Tap Enable Motion to connect.</p>
-<button id="permission">Enable Motion</button>
-<button id="calibrate" type="button">Calibrate</button>
-<p class="hint">Hold the phone like a racket, point the top forward, then calibrate.</p>
+<section class="left">
+  <section class="panel">
+    <h1>Player {player_id}</h1>
+    <p id="status">Rotate to landscape. Tap Enable Motion.</p>
+    <button id="permission" class="primary">Enable Motion</button>
+    <button id="calibrate" class="secondary" type="button">Calibrate</button>
+    <p class="hint">Motion is primary. Buttons are only backup controls.</p>
+  </section>
+  <section class="panel">
+    <div class="toggle" aria-label="Sport mode">
+      <button id="sportTennis" class="active" type="button">Tennis</button>
+      <button id="sportVolley" type="button">Volley</button>
+    </div>
+    <p class="hint">Use Tennis for serve/forehand/backhand. Use Volley for spike.</p>
+  </section>
+  <section class="panel readout">
+    <div><strong>Beta</strong><span id="beta">0</span></div>
+    <div><strong>Gamma</strong><span id="gamma">0</span></div>
+    <div><strong>Aim</strong><span id="aim">0</span></div>
+    <div><strong>Swing</strong><span id="swing">0</span></div>
+    <div><strong>Gyro</strong><span id="gyro">0</span></div>
+    <div><strong>State</strong><span id="sensorState">idle</span></div>
+    <div class="meter"><span id="swingMeter"></span></div>
+  </section>
 </section>
-<section class="panel readout">
-<div>Alpha <span id="alpha">0</span></div>
-<div>Beta <span id="beta">0</span></div>
-<div>Gamma <span id="gamma">0</span></div>
-<div>Aim <span id="aim">0</span></div>
-<div>Swing <span id="swing">0</span></div>
-<div class="meter"><span id="swingMeter"></span></div>
-</section>
-<section class="buttons">
-<button data-gesture="serve">Serve</button>
-<button data-gesture="forehand">Forehand</button>
-<button data-gesture="backhand">Backhand</button>
-<button data-gesture="spike" data-sport="volleyball">Spike</button>
+<section class="right buttons">
+  <button data-gesture="serve">Serve</button>
+  <button data-gesture="forehand">Forehand</button>
+  <button data-gesture="backhand">Backhand</button>
+  <button data-gesture="spike">Spike</button>
 </section>
 </main>
 <script>
@@ -306,11 +339,15 @@ let socket;
 let reconnectTimer = 0;
 let reconnectEnabled = false;
 let motionDenied = false;
+let motionEnabled = false;
 let lastSend = 0;
 let lastSwing = 0;
 let orientationSamples = 0;
+let motionSamples = 0;
 let sensorTimer = 0;
 let neutral = null;
+let activeSport = "tennis";
+let pendingMessages = [];
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
 let gravity = {{x: 0, y: 0, z: 0}};
 let lastMotionSample = {{
@@ -325,8 +362,8 @@ let lastMotionSample = {{
 const SMOOTHING = 0.82;
 const STATE_SEND_MS = 55;
 const SWING_COOLDOWN_MS = 550;
-const ACCEL_SWING_THRESHOLD = 8.5;
-const ROTATION_SWING_THRESHOLD = 220;
+const ACCEL_SWING_THRESHOLD = 5.8;
+const ROTATION_SWING_THRESHOLD = 150;
 function connect() {{
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
   reconnectEnabled = true;
@@ -334,7 +371,8 @@ function connect() {{
   document.getElementById("status").textContent = "Connecting...";
   socket = new WebSocket(wsUrl);
   socket.onopen = () => {{
-    document.getElementById("status").textContent = motionDenied ? "Motion denied; gesture buttons connected." : "Connected";
+    document.getElementById("status").textContent = motionDenied ? "Motion denied; backup buttons connected." : "Connected. Move the phone to play.";
+    flushPendingMessages();
   }};
   socket.onclose = () => {{
     if (!reconnectEnabled) return;
@@ -344,16 +382,29 @@ function connect() {{
   socket.onerror = () => document.getElementById("status").textContent = "Connection failed. Check server and Wi-Fi.";
 }}
 function send(payload) {{
+  const message = JSON.stringify(Object.assign({{type: "phone_motion", player_id: playerId}}, latest, payload));
+  if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) connect();
+  if (!socket || socket.readyState !== WebSocket.OPEN) {{
+    pendingMessages.push(message);
+    pendingMessages = pendingMessages.slice(-8);
+    return;
+  }}
+  socket.send(message);
+}}
+function flushPendingMessages() {{
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify(Object.assign({{type: "phone_motion", player_id: playerId}}, latest, payload)));
+  const messages = pendingMessages;
+  pendingMessages = [];
+  messages.forEach(message => socket.send(message));
 }}
 function updateReadout() {{
   const relative = relativeOrientation();
-  document.getElementById("alpha").textContent = latest.alpha.toFixed(1);
   document.getElementById("beta").textContent = relative.beta.toFixed(1);
   document.getElementById("gamma").textContent = relative.gamma.toFixed(1);
   document.getElementById("aim").textContent = lastMotionSample.aim.toFixed(2);
   document.getElementById("swing").textContent = lastMotionSample.accelStrength.toFixed(1);
+  document.getElementById("gyro").textContent = lastMotionSample.rotationSpeed.toFixed(0);
+  document.getElementById("sensorState").textContent = motionSamples > 0 ? "live" : (motionEnabled ? "waiting" : "idle");
   document.getElementById("swingMeter").style.width = `${{Math.max(0, Math.min(100, lastMotionSample.accelStrength * 6))}}%`;
 }}
 function motionPayload(extra = {{}}) {{
@@ -368,11 +419,15 @@ function motionPayload(extra = {{}}) {{
     tilt_y: relative.beta,
     accel_strength: lastMotionSample.accelStrength,
     rotation_speed: lastMotionSample.rotationSpeed,
+    motion_x: lastMotionSample.ax,
+    motion_y: lastMotionSample.ay,
+    motion_z: lastMotionSample.az,
     power: 0.65,
     confidence: 0.8
   }}, extra);
 }}
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
+  connect();
   send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
 }}
 function relativeOrientation() {{
@@ -399,6 +454,7 @@ window.addEventListener("deviceorientation", event => {{
   }}
 }});
 window.addEventListener("devicemotion", event => {{
+  motionSamples += 1;
   const raw = event.accelerationIncludingGravity || event.acceleration || {{}};
   const rr = event.rotationRate || {{}};
   gravity.x = SMOOTHING * gravity.x + (1 - SMOOTHING) * (raw.x || 0);
@@ -424,12 +480,16 @@ window.addEventListener("devicemotion", event => {{
   }};
   updateReadout();
   const now = Date.now();
+  if (now - lastSend > STATE_SEND_MS) {{
+    lastSend = now;
+    send(motionPayload());
+  }}
   if ((accelStrength > ACCEL_SWING_THRESHOLD || rotationSpeed > ROTATION_SWING_THRESHOLD) && now - lastSwing > SWING_COOLDOWN_MS) {{
     lastSwing = now;
-    const classified = classifyTennisSwing(lastMotionSample);
+    const classified = activeSport === "volleyball" ? classifyVolleyballSwing(lastMotionSample) : classifyTennisSwing(lastMotionSample);
     send(motionPayload({{
       gesture: classified.type,
-      sport: "tennis",
+      sport: activeSport,
       power: classified.power,
       confidence: classified.confidence
     }}));
@@ -441,17 +501,21 @@ document.getElementById("permission").addEventListener("click", async () => {{
     await requestMotionPermission();
   }} catch (error) {{
     motionDenied = true;
-    document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
+    document.getElementById("sensorState").textContent = "denied";
+    document.getElementById("status").textContent = "Motion permission denied. Backup buttons are connected.";
     return;
   }}
   neutral = {{...latest}};
   gravity = {{x: 0, y: 0, z: 0}};
   motionDenied = false;
-  document.getElementById("status").textContent = "Motion enabled, connecting...";
+  motionEnabled = true;
+  document.getElementById("sensorState").textContent = "waiting";
+  document.getElementById("status").textContent = "Motion enabled. Swing the phone.";
   clearTimeout(sensorTimer);
   sensorTimer = setTimeout(() => {{
-    if (orientationSamples === 0) {{
-      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use gesture buttons.";
+    if (orientationSamples === 0 && motionSamples === 0) {{
+      document.getElementById("sensorState").textContent = "blocked";
+      document.getElementById("status").innerHTML = `<span class="warning">No sensor events received.</span> Use HTTPS/trusted local access or check browser motion settings.`;
     }}
   }}, 1800);
 }});
@@ -464,13 +528,19 @@ document.getElementById("calibrate").addEventListener("click", () => {{
   document.getElementById("status").textContent = "Calibrated";
 }});
 async function requestMotionPermission() {{
+  if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {{
+    document.getElementById("status").innerHTML = `<span class="warning">This browser may block motion sensors on insecure HTTP.</span> Trying anyway...`;
+  }}
+  const requests = [];
   if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") {{
-    const result = await DeviceMotionEvent.requestPermission();
-    if (result !== "granted") throw new Error("Motion permission denied");
+    requests.push(DeviceMotionEvent.requestPermission());
   }}
   if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
-    const result = await DeviceOrientationEvent.requestPermission();
-    if (result !== "granted") throw new Error("Orientation permission denied");
+    requests.push(DeviceOrientationEvent.requestPermission());
+  }}
+  const results = await Promise.all(requests);
+  if (results.some(result => result !== "granted")) {{
+    throw new Error("Motion permission denied");
   }}
 }}
 function classifyTennisSwing(sample) {{
@@ -487,9 +557,30 @@ function classifyTennisSwing(sample) {{
   }}
   return {{type: relative.gamma >= 0 ? "forehand" : "backhand", power, confidence: 0.65}};
 }}
+function classifyVolleyballSwing(sample) {{
+  const power = clamp(sample.accelStrength / 16 + sample.rotationSpeed / 850, 0, 1);
+  if (sample.ay > 4 || relativeOrientation().beta > 18) {{
+    return {{type: "bump", power: Math.max(0.45, power), confidence: 0.76}};
+  }}
+  if (sample.ay < -4 || sample.rotationSpeed > 210) {{
+    return {{type: "spike", power: Math.max(0.55, power), confidence: 0.82}};
+  }}
+  return {{type: "spike", power, confidence: 0.68}};
+}}
 document.querySelectorAll("[data-gesture]").forEach(button => {{
-  button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
+  button.addEventListener("click", () => {{
+    const gesture = button.dataset.gesture;
+    const sport = gesture === "spike" ? "volleyball" : activeSport;
+    sendGesture(gesture, sport);
+  }});
 }});
+document.getElementById("sportTennis").addEventListener("click", () => setSport("tennis"));
+document.getElementById("sportVolley").addEventListener("click", () => setSport("volleyball"));
+function setSport(sport) {{
+  activeSport = sport;
+  document.getElementById("sportTennis").classList.toggle("active", sport === "tennis");
+  document.getElementById("sportVolley").classList.toggle("active", sport === "volleyball");
+}}
 function clamp(value, min, max) {{
   return Math.max(min, Math.min(max, value));
 }}

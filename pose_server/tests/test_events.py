@@ -269,8 +269,9 @@ def test_phone_page_routes_players() -> None:
     assert "Welcome, Player 1" in html
     assert 'id="welcomeScreen"' in html
     assert "url('/assets/controller-poster.jpeg')" in html
-    assert "Play like a pro" in html
-    assert 'id="sportScreen" class="screen hidden"' in html
+    assert "Controller ready" in html
+    assert "Play like a pro" not in html
+    assert 'id="sportScreen" class="screen sport-screen hidden"' in html
     assert 'id="motionScreen" class="screen motion-screen hidden"' in html
     assert "Choose Sport" in html
     assert "Turn Landscape" in html
@@ -293,7 +294,9 @@ def test_phone_page_routes_players() -> None:
     assert 'id="setupButtons"' in html
     assert "beginMotionSetup" in html
     assert "sendFallbackMove" in html
-    assert 'id="moveToggle" type="range"' in html
+    assert 'id="joystick" class="joystick"' in html
+    assert 'id="joystickKnob" class="joystick-knob"' in html
+    assert 'id="moveToggle" type="range"' not in html
     assert 'data-move=' not in html
     assert "sportTennis" not in html
     assert "sportVolley" not in html

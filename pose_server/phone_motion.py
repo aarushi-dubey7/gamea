@@ -277,16 +277,33 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <title>Motion Sports P{player_id}</title>
 <style>
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #0d1711; color: #f6f8ef; touch-action: manipulation; overscroll-behavior: none; }}
-main {{ min-height: 100vh; position: relative; overflow: hidden; background: #0d1711; }}
+:root {{
+  --bg-main: #0d1711;
+  --bg-deep: #07100c;
+  --panel: rgba(10, 25, 18, .88);
+  --panel-soft: rgba(16, 40, 30, .74);
+  --line: rgba(152, 255, 213, .24);
+  --tennis: #c8f56f;
+  --tennis-deep: #48d675;
+  --volley: #66d8ff;
+  --volley-deep: #1f8fff;
+  --text: #f6f8ef;
+  --muted: #bed0c6;
+}}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: var(--bg-main); color: var(--text); touch-action: none; overscroll-behavior: none; }}
+main {{ min-height: 100vh; position: relative; overflow: hidden; background:
+  radial-gradient(circle at 78% 18%, rgba(102, 216, 255, .12), transparent 22rem),
+  radial-gradient(circle at 20% 78%, rgba(200, 245, 111, .14), transparent 20rem),
+  linear-gradient(145deg, #123626 0%, var(--bg-main) 48%, var(--bg-deep) 100%);
+}}
 h1 {{ margin: 0; font-size: clamp(32px, 7vw, 70px); line-height: .95; letter-spacing: 0; }}
 h2 {{ margin: 0; font-size: clamp(28px, 5vw, 54px); letter-spacing: 0; }}
-button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-weight: 800; min-height: 56px; }}
-.primary {{ background: #c8f56f; color: #101820; }}
-.secondary {{ background: #9fd7ff; color: #101820; }}
-.ghost {{ background: rgba(244,247,238,.08); color: #f6f8ef; border: 1px solid rgba(244,247,238,.25); }}
+button {{ border: 0; border-radius: 14px; padding: 14px; font-size: 18px; font-weight: 850; min-height: 56px; letter-spacing: 0; box-shadow: 0 16px 34px rgba(0, 0, 0, .22); }}
+.primary, .tennis-button {{ background: linear-gradient(135deg, var(--tennis), var(--tennis-deep)); color: #07100c; }}
+.secondary, .volley-button {{ background: linear-gradient(135deg, var(--volley), var(--volley-deep)); color: #06111f; }}
+.ghost {{ background: rgba(244,247,238,.08); color: var(--text); border: 1px solid rgba(244,247,238,.25); }}
 .screen {{ min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px; align-items: stretch; }}
-.poster-screen {{ background: linear-gradient(135deg, rgba(13,23,17,.18), rgba(13,23,17,.24)), url('/assets/controller-poster.jpeg'), radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), #0d1711; background-size: cover; background-position: center; padding: 0; }}
+.poster-screen {{ background: linear-gradient(135deg, rgba(8,18,13,.24), rgba(8,18,13,.38)), url('/assets/controller-poster.jpeg'), radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), var(--bg-main); background-size: cover; background-position: center; padding: 0; }}
 .poster-actions {{ position: absolute; left: 32px; right: 32px; bottom: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; z-index: 2; }}
 .poster-welcome {{ position: absolute; right: 7vw; top: 13vh; z-index: 2; text-align: right; text-shadow: 0 2px 16px rgba(0,0,0,.35); }}
 .poster-welcome p {{ margin: 8px 0 0; font-size: clamp(18px, 3vw, 30px); }}
@@ -297,6 +314,11 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 .guide-text {{ display: none; color: #cfdbd4; line-height: 1.45; max-width: 560px; }}
 .guide-text.visible {{ display: block; }}
 .sport-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }}
+.sport-screen {{ background:
+  radial-gradient(circle at 22% 18%, rgba(200, 245, 111, .18), transparent 18rem),
+  radial-gradient(circle at 78% 74%, rgba(102, 216, 255, .16), transparent 20rem),
+  linear-gradient(145deg, #143d2c, #0d1711 62%, #07100c); }}
+.sport-copy {{ min-height: calc(100vh - 36px); padding: clamp(18px, 5vw, 56px); border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 24px 60px rgba(0,0,0,.32); }}
 .sport-grid button {{ min-height: 120px; font-size: clamp(22px, 5vw, 40px); }}
 .top-left {{ position: fixed; top: 12px; left: 12px; z-index: 8; min-height: 42px; padding: 10px 12px; font-size: 14px; }}
 .motion-screen {{ grid-template-columns: minmax(270px, 34vw) 1fr; }}
@@ -307,12 +329,22 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 .toggle button {{ background: #101820; color: #b9c8d0; border: 1px solid #38586a; }}
 .toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
 .fallback-left {{ display: grid; gap: 12px; align-content: stretch; }}
-.move-toggle {{ display: grid; gap: 12px; align-content: center; min-height: calc(100vh - 96px); padding: 18px; border: 1px solid #38586a; border-radius: 8px; background: rgba(13,21,27,.88); }}
-.move-toggle input {{ width: 100%; accent-color: #c8f56f; }}
-.move-toggle label {{ color: #f6f8ef; font-size: 18px; font-weight: 800; }}
+.move-toggle {{ display: grid; gap: 14px; align-content: center; justify-items: center; min-height: calc(100vh - 96px); padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }}
+.move-toggle label {{ color: var(--text); font-size: 18px; font-weight: 850; }}
 .move-value {{ color: #b9c8d0; font-size: 14px; }}
+.joystick {{ width: min(54vw, 260px); aspect-ratio: 1; position: relative; border-radius: 999px; background:
+  radial-gradient(circle at 50% 50%, rgba(200,245,111,.12), transparent 26%),
+  linear-gradient(145deg, rgba(102,216,255,.12), rgba(200,245,111,.10));
+  border: 1px solid rgba(200,245,111,.42); box-shadow: inset 0 0 40px rgba(0,0,0,.28), 0 20px 50px rgba(0,0,0,.25); touch-action: none; }}
+.joystick::before, .joystick::after {{ content: ""; position: absolute; background: rgba(246,248,239,.18); }}
+.joystick::before {{ left: 50%; top: 12%; bottom: 12%; width: 2px; transform: translateX(-50%); }}
+.joystick::after {{ top: 50%; left: 12%; right: 12%; height: 2px; transform: translateY(-50%); }}
+.joystick-knob {{ position: absolute; width: 36%; aspect-ratio: 1; left: 32%; top: 32%; border-radius: 999px; background: linear-gradient(145deg, var(--tennis), var(--volley)); box-shadow: 0 16px 34px rgba(0,0,0,.36); pointer-events: none; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; align-content: stretch; }}
-.buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); }}
+.buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); background: linear-gradient(145deg, rgba(15, 35, 27, .96), rgba(6, 18, 14, .96)); color: var(--text); border: 1px solid var(--line); }}
+.buttons button[data-gesture="serve"] {{ border-color: rgba(200,245,111,.66); color: var(--tennis); }}
+.buttons button[data-gesture="forehand"], .buttons button[data-gesture="backhand"] {{ border-color: rgba(102,216,255,.62); color: var(--volley); }}
+.buttons button[data-gesture="spike"] {{ border-color: rgba(255,211,61,.62); color: #ffd33d; }}
 .hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
 .warning {{ color: #ffd479; }}
 .hidden {{ display: none !important; }}
@@ -323,6 +355,8 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 @media (orientation: portrait) {{
   .screen {{ grid-template-columns: 1fr; }}
   .buttons button {{ min-height: 74px; }}
+  .poster-welcome {{ display: none; }}
+  .poster-screen {{ background: linear-gradient(145deg, #143d2c, #0d1711 62%, #07100c); }}
   .portrait-shade {{ display: grid; }}
 }}
 </style>
@@ -335,21 +369,20 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
   <div class="poster-shade"></div>
   <div class="poster-welcome">
     <h1>Welcome, Player {player_id}</h1>
-    <p id="status">Play like a pro</p>
+    <p id="status">Controller ready</p>
   </div>
-  <div id="guideText" class="guide-text poster-welcome" style="top: auto; bottom: 104px;">Turn to landscape, choose a sport, then allow motion access. Backup controls appear only if sensors fail.</div>
+  <div id="guideText" class="guide-text poster-welcome" style="top: auto; bottom: 104px;">Controls: tilt to aim, swing to hit, Serve starts the point, Forehand and Backhand are backup stroke buttons, and the joystick moves your character when sensors are unavailable.</div>
   <div class="poster-actions">
     <button id="guide" class="ghost" type="button">Guide</button>
     <button id="continue" class="primary" type="button">Continue</button>
   </div>
 </section>
-<section id="sportScreen" class="screen hidden">
-  <div class="poster-screen" aria-hidden="true"></div>
+<section id="sportScreen" class="screen sport-screen hidden">
   <div class="sport-copy">
     <h2>Choose Sport</h2>
     <div class="sport-grid">
-      <button id="chooseTennis" class="primary" type="button">Tennis</button>
-      <button id="chooseVolley" class="secondary" type="button">Volleyball</button>
+      <button id="chooseTennis" class="tennis-button" type="button">Tennis</button>
+      <button id="chooseVolley" class="volley-button" type="button">Volleyball</button>
     </div>
   </div>
 </section>
@@ -364,8 +397,10 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
     </div>
     <section id="fallbackPanel" class="hidden">
       <div class="move-toggle" aria-label="Move character">
-        <label for="moveToggle">Move Character</label>
-        <input id="moveToggle" type="range" min="-1" max="1" step="0.05" value="0">
+        <label for="joystick">Move Character</label>
+        <div id="joystick" class="joystick" role="application" aria-label="Movement joystick">
+          <div id="joystickKnob" class="joystick-knob"></div>
+        </div>
         <div id="moveValue" class="move-value">Center</div>
       </div>
     </section>
@@ -691,11 +726,45 @@ document.querySelectorAll("[data-gesture]").forEach(button => {{
     sendGesture(gesture, sport);
   }});
 }});
-document.getElementById("moveToggle").addEventListener("input", event => {{
-  const x = Number(event.target.value);
-  document.getElementById("moveValue").textContent = x < -0.15 ? "Left" : (x > 0.15 ? "Right" : "Center");
-  sendFallbackMove(x, 0);
+const joystick = document.getElementById("joystick");
+const joystickKnob = document.getElementById("joystickKnob");
+let joystickPointer = null;
+function setJoystickFromEvent(event) {{
+  const rect = joystick.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const radius = rect.width * 0.38;
+  const dx = clamp(event.clientX - centerX, -radius, radius);
+  const dy = clamp(event.clientY - centerY, -radius, radius);
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > radius ? radius / distance : 1;
+  const x = (dx * scale) / radius;
+  const y = (dy * scale) / radius;
+  joystickKnob.style.left = `${{32 + x * 32}}%`;
+  joystickKnob.style.top = `${{32 + y * 32}}%`;
+  document.getElementById("moveValue").textContent =
+    Math.abs(x) < 0.18 && Math.abs(y) < 0.18 ? "Center" :
+    `${{y < -0.25 ? "Forward " : y > 0.25 ? "Back " : ""}}${{x < -0.18 ? "Left" : x > 0.18 ? "Right" : ""}}`.trim();
+  sendFallbackMove(x, -y);
+}}
+function resetJoystick() {{
+  joystickPointer = null;
+  joystickKnob.style.left = "32%";
+  joystickKnob.style.top = "32%";
+  document.getElementById("moveValue").textContent = "Center";
+  sendFallbackMove(0, 0);
+}}
+joystick.addEventListener("pointerdown", event => {{
+  joystickPointer = event.pointerId;
+  joystick.setPointerCapture(event.pointerId);
+  setJoystickFromEvent(event);
 }});
+joystick.addEventListener("pointermove", event => {{
+  if (joystickPointer !== event.pointerId) return;
+  setJoystickFromEvent(event);
+}});
+joystick.addEventListener("pointerup", resetJoystick);
+joystick.addEventListener("pointercancel", resetJoystick);
 function setSport(sport) {{
   activeSport = sport;
 }}

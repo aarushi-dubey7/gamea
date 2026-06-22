@@ -4,13 +4,13 @@ This project is currently previewable as a Godot 4.7 app shell with a tennis pro
 
 ## Quick Preview
 
-From the repository root, start the simulated pose server:
+From the repository root, start the phone input server:
 
 ```sh
 scripts/run_pose_server.sh
 ```
 
-This helper runs `pose_server.main --simulate`, so it never asks macOS for camera permission. The simulated source sends a quick serve and then timed forehand/backhand swings intended to line up with the AI return window.
+This helper runs `pose_server.main`, starts the Godot WebSocket on `ws://127.0.0.1:8765`, and hosts phone pairing pages on `http://<lan-ip>:8766/p1` and `/p2`. The Godot setup screen mirrors those URLs with QR placeholders and shows per-player connection status plus the last alpha/beta/gamma values.
 
 In a second terminal, launch Godot:
 
@@ -18,9 +18,9 @@ In a second terminal, launch Godot:
 scripts/run_godot.sh
 ```
 
-The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch.
+The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, pair P1/P2 phones if desired, then press Launch.
 
-Keyboard controls work in the launched tennis prototype without webcam input:
+Keyboard controls work in the launched tennis prototype without phone input:
 
 ```text
 Space  serve
@@ -29,28 +29,27 @@ B      backhand
 A/D    aim left/right
 ```
 
-The tennis HUD reports whether each swing was early, late, ignored for low confidence, or accepted as a valid hit. It also shows pose FPS, last gesture, ball velocity, score, and state.
+The tennis HUD reports whether each swing was early, late, ignored for low confidence, or accepted as a valid hit. It also shows phone orientation, last gesture, ball velocity, score, and state.
 
 ## Troubleshooting Tennis Input
 
-- If the HUD says `Pose server: connecting`, start `scripts/run_pose_server.sh` before launching Godot or wait for reconnect.
-- If simulated swings miss repeatedly, reset the scene and leave the keyboard untouched for one full simulated cycle; the sequence is timed for the default AI return.
-- If webcam mode cannot open the camera, grant camera permission to the terminal app used to start `.conda-env/bin/python -m pose_server.main`, then restart that app.
-- If keyboard input works but webcam gestures do not, confirm the HUD pose FPS is nonzero and the last gesture changes to `serve`, `forehand`, or `backhand`.
+- If the HUD says `Motion input: connecting`, start `scripts/run_pose_server.sh` before launching Godot or wait for reconnect.
+- If a phone cannot connect, confirm both devices are on the same LAN and run `scripts/run_pose_server.sh --pairing-host <computer-lan-ip>`.
+- If keyboard input works but phone gestures do not, confirm the setup panel alpha/beta/gamma values change and use the phone page gesture buttons to isolate browser sensor permission issues.
 
 ## Direct Commands
 
 If you do not want to use the helper scripts, run:
 
 ```sh
-python3 -m pose_server.main --simulate
+python3 -m pose_server.main
 godot --path godot
 ```
 
 If `.conda-env/bin/python` exists, prefer it for the pose server:
 
 ```sh
-.conda-env/bin/python -m pose_server.main --simulate
+.conda-env/bin/python -m pose_server.main
 ```
 
 In this delegated worktree, `scripts/run_pose_server.sh` also checks `/Users/family/Documents/gamea/.conda-env/bin/python`, which is the Conda environment from the main checkout on this machine.
@@ -87,7 +86,7 @@ scripts/capture_godot_preview.sh
 
 Godot 4.7 headless startup is useful for smoke testing the scene, but screenshot capture needs a normal display driver on this machine. The helper opens Godot briefly, saves the image, and exits without requiring manual editor steps.
 
-The pose server command is long-running by design. Stop it with `Ctrl-C` when finished.
+The input server command is long-running by design. Stop it with `Ctrl-C` when finished.
 
 ## Visual Asset Notes
 

@@ -12,6 +12,7 @@ const AI_Z := -7.0
 const COLOR_COURT := Color(0.08, 0.44, 0.26)
 const COLOR_SERVICE_BOX := Color(0.11, 0.56, 0.34)
 const COLOR_OUTER_FLOOR := Color(0.18, 0.42, 0.58)
+const COLOR_SKY_SHADOW := Color(0.07, 0.22, 0.28)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
 const COLOR_NET := Color(0.09, 0.1, 0.12, 0.78)
 const COLOR_PLAYER := Color(0.18, 0.48, 1.0)
@@ -174,7 +175,8 @@ func _reset_point() -> void:
 
 
 func _build_court() -> void:
-	_add_box("OuterFloor", Vector3(14.0, 0.06, 24.0), Vector3.ZERO, COLOR_OUTER_FLOOR)
+	_add_box("OuterFloor", Vector3(15.0, 0.06, 25.0), Vector3.ZERO, COLOR_OUTER_FLOOR)
+	_add_box("ArenaShadow", Vector3(13.0, 0.02, 22.2), Vector3(0, 0.04, 0), COLOR_SKY_SHADOW, false)
 	_add_box("Court", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3.ZERO, COLOR_COURT)
 	_add_box("PlayerServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, 2.25), COLOR_SERVICE_BOX, false)
 	_add_box("AIServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, -2.25), COLOR_SERVICE_BOX, false)
@@ -188,6 +190,11 @@ func _build_court() -> void:
 	_add_box("Net", Vector3(COURT_WIDTH + 0.35, 0.7, 0.08), Vector3(0, 0.48, NET_Z), COLOR_NET)
 	_add_box("LeftNetPost", Vector3(0.14, 1.0, 0.14), Vector3(-COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
 	_add_box("RightNetPost", Vector3(0.14, 1.0, 0.14), Vector3(COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
+	_add_box("NetTape", Vector3(COURT_WIDTH + 0.45, 0.08, 0.11), Vector3(0, 0.86, NET_Z), COLOR_LINE, false)
+	_add_box("PlayerTargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
+	_add_box("PlayerTargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
+	_add_box("AITargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
+	_add_box("AITargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
 	_add_avatar("Player", Vector3(0, 0, PLAYER_Z + 1.0), COLOR_PLAYER, -1.0)
 	_add_avatar("AI", Vector3(0, 0, AI_Z - 1.0), COLOR_AI, 1.0)
 	_add_box("LeftWall", Vector3(0.12, 2.0, COURT_LENGTH + 2.0), Vector3(-COURT_WIDTH * 0.64, 1.0, 0), Color(0, 0, 0, 0), true, false)
@@ -261,8 +268,10 @@ func _add_avatar(node_name: String, position: Vector3, color: Color, facing: flo
 	avatar.position = position
 	add_child(avatar)
 
+	avatar.add_child(_mesh("Shadow", _cylinder_mesh(0.44, 0.025, 12), Vector3(0, 0.04, 0), _material(Color(0.02, 0.03, 0.035, 0.35))))
 	avatar.add_child(_mesh("Body", _cylinder_mesh(0.32, 1.15, 6), Vector3(0, 0.78, 0), _material(color)))
 	avatar.add_child(_mesh("Head", _sphere_mesh(0.23, 8, 4), Vector3(0, 1.5, 0), _material(COLOR_SKIN)))
+	avatar.add_child(_mesh("Hair", _sphere_mesh(0.245, 8, 4), Vector3(0, 1.61, -0.025), _material(Color(0.08, 0.045, 0.03))))
 	avatar.add_child(_mesh("LeftArm", _box_mesh(Vector3(0.16, 0.72, 0.16)), Vector3(-0.42, 0.92, 0), _material(COLOR_SKIN)))
 	avatar.add_child(_mesh("RightArm", _box_mesh(Vector3(0.16, 0.72, 0.16)), Vector3(0.42, 0.92, 0), _material(COLOR_SKIN)))
 	avatar.add_child(_mesh("RacketHandle", _box_mesh(Vector3(0.08, 0.55, 0.08)), Vector3(0.64, 0.72, facing * 0.18), _material(COLOR_RACKET)))

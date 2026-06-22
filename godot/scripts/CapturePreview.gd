@@ -20,8 +20,10 @@ func _capture_preview() -> void:
 
 	var scene := packed_scene.instantiate()
 	root.add_child(scene)
+	if scene.has_node("LoadingLayer"):
+		scene.get_node("LoadingLayer").visible = false
 
-	for frame in 6:
+	for frame in 60:
 		await process_frame
 
 	var texture := root.get_texture()

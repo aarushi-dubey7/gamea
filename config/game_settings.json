@@ -21,7 +21,7 @@
   },
   "multiplayer": {
     "single_player_vs_ai": true,
-    "two_player": true,
+    "two_player": false,
     "split_screen": "vertical",
     "same_team_volleyball": true
   },

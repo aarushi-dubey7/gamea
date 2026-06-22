@@ -4,6 +4,8 @@ signal status_changed(status: String)
 
 const TennisBallScene := preload("res://scripts/Tennis/TennisBall.gd")
 const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
+const CharacterSuitCatalog := preload("res://scripts/Shared/CharacterSuitCatalog.gd")
+const CharacterSelectMenu := preload("res://scripts/Shared/CharacterSelectMenu.gd")
 const KENNEY_TENNIS_BALL := preload("res://assets/kenney/sports_pack/ball_tennis1.png")
 
 const COURT_LENGTH := 18.0
@@ -39,12 +41,16 @@ var _win_by_two := false
 var _last_pose_fps := 0.0
 var _last_gesture := "none"
 var _point_reset_seconds := 0.0
+var _player_avatar: Node3D
+var _selected_suit := CharacterSuitCatalog.get_default_suit(CharacterSuitCatalog.GAME_TENNIS)
+var _character_select_active := true
 
 
 func _ready() -> void:
 	_build_court()
 	_build_ball()
 	_reset_point()
+	call_deferred("_open_character_select")
 
 
 func set_status_label(label: Label) -> void:
@@ -66,6 +72,9 @@ func _physics_process(delta: float) -> void:
 
 
 func handle_gesture_event(event: Dictionary) -> void:
+	if _character_select_active:
+		_emit_status("Choose a tennis suit to start")
+		return
 	var gesture := str(event.get("gesture", ""))
 	_last_gesture = gesture
 	if gesture == "serve" and _state == STATE_SERVE_READY:
@@ -85,6 +94,8 @@ func handle_pose_connection_status(status: String) -> void:
 
 
 func _update_keyboard_input() -> void:
+	if _character_select_active:
+		return
 	if Input.is_action_pressed("aim_left"):
 		_aim = max(_aim - 0.025, -1.0)
 	if Input.is_action_pressed("aim_right"):
@@ -262,9 +273,15 @@ func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color,
 
 func _add_avatar(node_name: String, position: Vector3, color: Color, facing: float) -> void:
 	var accent := Color(0.06, 0.15, 0.35) if node_name == "Player" else Color(0.42, 0.06, 0.04)
+	if node_name == "Player" and not _selected_suit.is_empty():
+		color = _selected_suit.get("uniform", color)
+		accent = _selected_suit.get("accent", accent)
 	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(node_name, color, accent, facing, "tennis")
 	avatar.position = position
 	add_child(avatar)
+	if node_name == "Player":
+		_player_avatar = avatar
+		_attach_suit_sprite(_player_avatar, _selected_suit)
 
 
 func _mesh(node_name: String, mesh: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
@@ -319,6 +336,39 @@ func _textured_material(color: Color, texture: Texture2D) -> StandardMaterial3D:
 	var material := _material(color)
 	material.albedo_texture = texture
 	return material
+
+
+func _open_character_select() -> void:
+	var menu := CharacterSelectMenu.new()
+	menu.name = "TennisCharacterSelect"
+	menu.suit_selected.connect(_on_suit_selected)
+	add_child(menu)
+	menu.open_for_game(CharacterSuitCatalog.GAME_TENNIS, str(_selected_suit.get("id", "")))
+	_emit_status("Choose a tennis suit to start")
+
+
+func _on_suit_selected(suit: Dictionary) -> void:
+	_selected_suit = suit
+	_character_select_active = false
+	_attach_suit_sprite(_player_avatar, _selected_suit)
+	_emit_status("Suit selected: %s" % str(suit.get("label", "Player")))
+
+
+func _attach_suit_sprite(avatar: Node3D, suit: Dictionary) -> void:
+	if avatar == null or suit.is_empty():
+		return
+	var existing := avatar.get_node_or_null("SelectedSuitSprite")
+	if existing != null:
+		existing.queue_free()
+	var sprite := Sprite3D.new()
+	sprite.name = "SelectedSuitSprite"
+	sprite.texture = load(str(suit.get("avatar_path", "")))
+	sprite.pixel_size = 0.0031
+	sprite.position = Vector3(0.0, 1.0, 0.06)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.no_depth_test = true
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	avatar.add_child(sprite)
 
 
 func _has_match_winner() -> bool:

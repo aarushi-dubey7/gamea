@@ -2,6 +2,8 @@ extends Node3D
 class_name VolleyballGame
 
 const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
+const CharacterSuitCatalog := preload("res://scripts/Shared/CharacterSuitCatalog.gd")
+const CharacterSelectMenu := preload("res://scripts/Shared/CharacterSelectMenu.gd")
 const KENNEY_VOLLEYBALL := preload("res://assets/kenney/sports_pack/ball_volley1.png")
 
 signal status_changed(status: String)
@@ -37,6 +39,9 @@ var team_b_score := 0
 var teams := {}
 var _status_label: Label
 var _last_gesture := "none"
+var _player_avatar: Node3D
+var _selected_suit := CharacterSuitCatalog.get_default_suit(CharacterSuitCatalog.GAME_VOLLEYBALL)
+var _character_select_active := true
 
 
 func _ready() -> void:
@@ -44,6 +49,7 @@ func _ready() -> void:
 	if build_preview_on_ready:
 		_build_court()
 	_set_state(State.SERVE_READY, "Volleyball 2v2 scaffold ready")
+	call_deferred("_open_character_select")
 
 func start_placeholder() -> void:
 	enabled = true
@@ -84,6 +90,9 @@ func configure_teams(human_players: int, humans_same_team := true) -> void:
 
 
 func handle_gesture_event(event: Dictionary) -> void:
+	if _character_select_active:
+		_emit_status("Choose a volleyball suit to start")
+		return
 	var gesture := str(event.get("gesture", ""))
 	if not VOLLEYBALL_GESTURES.has(gesture):
 		return
@@ -172,10 +181,16 @@ func _add_players() -> void:
 func _add_avatar(slot: Dictionary, color: Color) -> void:
 	var slot_id := str(slot.get("id", "player"))
 	var accent := Color(0.04, 0.18, 0.36) if color.b > color.r else Color(0.45, 0.08, 0.04)
+	if slot_id == "human_1" and not _selected_suit.is_empty():
+		color = _selected_suit.get("uniform", color)
+		accent = _selected_suit.get("accent", accent)
 	var facing := -1.0 if slot.get("spawn", Vector3.ZERO).z > 0.0 else 1.0
 	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(slot_id, color, accent, facing, "volleyball")
 	avatar.position = slot.get("spawn", Vector3.ZERO) - Vector3(0, 0.7, 0)
 	add_child(avatar)
+	if slot_id == "human_1":
+		_player_avatar = avatar
+		_attach_suit_sprite(_player_avatar, _selected_suit)
 
 
 func _add_ball_marker() -> void:
@@ -279,3 +294,36 @@ func _textured_material(color: Color, texture: Texture2D) -> StandardMaterial3D:
 	var material := _material(color)
 	material.albedo_texture = texture
 	return material
+
+
+func _open_character_select() -> void:
+	var menu := CharacterSelectMenu.new()
+	menu.name = "VolleyballCharacterSelect"
+	menu.suit_selected.connect(_on_suit_selected)
+	add_child(menu)
+	menu.open_for_game(CharacterSuitCatalog.GAME_VOLLEYBALL, str(_selected_suit.get("id", "")))
+	_emit_status("Choose a volleyball suit to start")
+
+
+func _on_suit_selected(suit: Dictionary) -> void:
+	_selected_suit = suit
+	_character_select_active = false
+	_attach_suit_sprite(_player_avatar, _selected_suit)
+	_emit_status("Suit selected: %s" % str(suit.get("label", "Player")))
+
+
+func _attach_suit_sprite(avatar: Node3D, suit: Dictionary) -> void:
+	if avatar == null or suit.is_empty():
+		return
+	var existing := avatar.get_node_or_null("SelectedSuitSprite")
+	if existing != null:
+		existing.queue_free()
+	var sprite := Sprite3D.new()
+	sprite.name = "SelectedSuitSprite"
+	sprite.texture = load(str(suit.get("avatar_path", "")))
+	sprite.pixel_size = 0.0031
+	sprite.position = Vector3(0.0, 1.0, 0.06)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.no_depth_test = true
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	avatar.add_child(sprite)

@@ -46,6 +46,12 @@ Quaternius Universal Base Characters and Universal Animation Library were verifi
 - `assets/licenses/quaternius-universal-base-characters.md`
 - `assets/licenses/quaternius-universal-animation-library.md`
 
+User-provided character suit sheets were added on 2026-06-22 for context-aware character selection:
+
+- Source sheets: `assets/source/user_character_suits/`
+- Godot-ready full sheets and standing-pose derivatives: `godot/assets/character_suits/`
+- Runtime catalog: `godot/scripts/Shared/CharacterSuitCatalog.gd`
+
 ## Recommended Asset Sources
 
 ### Kenney

@@ -7,6 +7,7 @@ Current records:
 - `kenney-sports-pack.md`
 - `quaternius-universal-base-characters.md`
 - `quaternius-universal-animation-library.md`
+- `user-character-suits.md`
 
 Use this format:
 

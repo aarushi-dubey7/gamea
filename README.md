@@ -28,6 +28,7 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 - [Preview Instructions](./docs/09-preview.md)
 - [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
 - [Two-Player Input and Split-Screen State](./docs/11-two-player-state.md)
+- [Camera Pairing QA](./docs/12-camera-pairing-qa.md)
 
 ## Recommended First Implementation Target
 
@@ -46,6 +47,18 @@ Start the simulated pose server. This does not request webcam permission; it emi
 
 ```sh
 scripts/run_pose_server.sh
+```
+
+List available camera indexes for webcam setup:
+
+```sh
+scripts/list_cameras.sh
+```
+
+For two-player camera pairing after the routing branch is integrated, use:
+
+```sh
+scripts/run_pose_server_two_player.sh <p1_camera> <p2_camera>
 ```
 
 Open the Godot project:

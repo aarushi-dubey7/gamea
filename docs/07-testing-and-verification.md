@@ -43,6 +43,8 @@ Test:
 
 ## Integration Tests
 
+See [Camera Pairing QA](./12-camera-pairing-qa.md) for the one-camera, shared-camera, two-camera P1/P2, simulated, and keyboard fallback matrix.
+
 Manual first-pass test:
 
 1. Start Python pose server.
@@ -93,4 +95,3 @@ Run after each milestone:
 - Arcade score completes a match.
 - Disconnecting Python does not crash Godot.
 - README explains how to run both processes.
-

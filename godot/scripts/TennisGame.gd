@@ -11,10 +11,12 @@ const COURT_WIDTH := 8.0
 const NET_Z := 0.0
 const PLAYER_Z := 7.0
 const AI_Z := -7.0
-const COLOR_COURT := Color(0.06, 0.47, 0.32)
-const COLOR_SERVICE_BOX := Color(0.1, 0.6, 0.4)
-const COLOR_OUTER_FLOOR := Color(0.17, 0.5, 0.68)
-const COLOR_SKY_SHADOW := Color(0.07, 0.22, 0.28)
+const COLOR_COURT := Color(0.08, 0.35, 0.61)
+const COLOR_SERVICE_BOX := Color(0.11, 0.42, 0.72)
+const COLOR_OUTER_FLOOR := Color(0.27, 0.66, 0.42)
+const COLOR_RUNOFF := Color(0.15, 0.74, 0.88)
+const COLOR_BACKDROP := Color(0.35, 0.52, 0.95)
+const COLOR_SKY_SHADOW := Color(0.05, 0.18, 0.24)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
 const COLOR_NET := Color(0.07, 0.08, 0.1, 0.58)
 const COLOR_PLAYER := Color(0.12, 0.47, 0.95)
@@ -32,13 +34,23 @@ const PLAYER_HIT_MAX_Z := 8.65
 const PLAYER_HIT_IDEAL_Z := 6.65
 const PLAYER_HIT_WINDOW := 1.85
 const MIN_GESTURE_CONFIDENCE := 0.55
+const PLAYER_MOVE_SPEED := 5.6
+const PLAYER_X_LIMIT := COURT_WIDTH * 0.42
+const PLAYER_Z_MIN := PLAYER_Z - 1.25
+const PLAYER_Z_MAX := PLAYER_Z + 1.35
+const AI_MOVE_SPEED := 7.2
+const DOUBLE_TAP_WINDOW := 0.3
 
 var _ball: MeshInstance3D
 var _ball_body: RigidBody3D
 var _status_label: Label
+var _player_avatar: Node3D
+var _ai_avatar: Node3D
 var _score_player := 0
 var _score_ai := 0
 var _aim_by_player := {1: 0.0, 2: 0.0}
+var _player_target := Vector3(0, 0, PLAYER_Z + 1.0)
+var _ai_target := Vector3(0, 0, AI_Z - 1.0)
 var _state := STATE_SERVE_READY
 var _points_to_win := 7
 var _win_by_two := false
@@ -49,6 +61,8 @@ var _last_feedback := "Serve with Space or a webcam serve gesture."
 var _last_timing := "waiting"
 var _last_pose_summary := "no pose frames yet"
 var _point_reset_seconds := 0.0
+var _last_left_tap_seconds := -10.0
+var _last_right_tap_seconds := -10.0
 
 
 func _ready() -> void:
@@ -70,7 +84,8 @@ func apply_settings(settings: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_update_keyboard_input()
+	_update_keyboard_input(delta)
+	_update_avatar_motion(delta)
 	_update_point_timer(delta)
 	_update_ball()
 
@@ -111,7 +126,27 @@ func handle_pose_connection_status(status: String) -> void:
 	_emit_status(_last_feedback)
 
 
-func _update_keyboard_input() -> void:
+func _update_keyboard_input(delta: float) -> void:
+	var move := Vector2.ZERO
+	if _action_pressed_any(["move_left", "ui_left"]):
+		move.x -= 1.0
+	if _action_pressed_any(["move_right", "ui_right"]):
+		move.x += 1.0
+	if _action_pressed_any(["move_up", "ui_up"]):
+		move.y -= 1.0
+	if _action_pressed_any(["move_down", "ui_down"]):
+		move.y += 1.0
+	if move != Vector2.ZERO:
+		move = move.normalized()
+		_player_target.x = clamp(_player_target.x + move.x * PLAYER_MOVE_SPEED * delta, -PLAYER_X_LIMIT, PLAYER_X_LIMIT)
+		_player_target.z = clamp(_player_target.z + move.y * PLAYER_MOVE_SPEED * delta, PLAYER_Z_MIN, PLAYER_Z_MAX)
+		_set_aim(1, _player_target.x / PLAYER_X_LIMIT)
+
+	if _action_just_pressed_any(["move_left", "ui_left"]):
+		_handle_double_tap("left")
+	if _action_just_pressed_any(["move_right", "ui_right"]):
+		_handle_double_tap("right")
+
 	if Input.is_action_pressed("aim_left"):
 		_set_aim(1, _aim_for_player(1) - 0.025)
 	if Input.is_action_pressed("aim_right"):
@@ -132,6 +167,44 @@ func _update_keyboard_input() -> void:
 		handle_gesture_event(_keyboard_event("forehand", 2, 0.8))
 	if Input.is_action_just_pressed("backhand_p2"):
 		handle_gesture_event(_keyboard_event("backhand", 2, 0.72))
+
+
+func _handle_double_tap(direction: String) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if direction == "left":
+		if now - _last_left_tap_seconds <= DOUBLE_TAP_WINDOW:
+			handle_gesture_event(_keyboard_event("forehand", 1, 0.82))
+			_last_left_tap_seconds = -10.0
+			return
+		_last_left_tap_seconds = now
+		return
+
+	if now - _last_right_tap_seconds <= DOUBLE_TAP_WINDOW:
+		handle_gesture_event(_keyboard_event("backhand", 1, 0.78))
+		_last_right_tap_seconds = -10.0
+		return
+	_last_right_tap_seconds = now
+
+
+func _update_avatar_motion(delta: float) -> void:
+	if _player_avatar != null:
+		_player_avatar.position = _player_avatar.position.lerp(_player_target, clamp(delta * 12.0, 0.0, 1.0))
+	if _ai_avatar != null:
+		_ai_avatar.position = _ai_avatar.position.move_toward(_ai_target, AI_MOVE_SPEED * delta)
+
+
+func _action_pressed_any(actions: Array[String]) -> bool:
+	for action in actions:
+		if InputMap.has_action(action) and Input.is_action_pressed(action):
+			return true
+	return false
+
+
+func _action_just_pressed_any(actions: Array[String]) -> bool:
+	for action in actions:
+		if InputMap.has_action(action) and Input.is_action_just_pressed(action):
+			return true
+	return false
 
 
 func _update_point_timer(delta: float) -> void:
@@ -244,6 +317,7 @@ func _try_player_hit(event: Dictionary) -> void:
 
 
 func _ai_return() -> void:
+	_ai_target = Vector3(clamp(_ball_body.position.x, -PLAYER_X_LIMIT, PLAYER_X_LIMIT), 0, AI_Z - 1.0 + randf_range(-0.35, 0.35))
 	var target_x := randf_range(-2.1, 2.1)
 	var cross_court: float = clamp(target_x - _ball_body.position.x, -3.0, 3.0)
 	_ball_body.launch(Vector3(cross_court * 0.9, randf_range(5.1, 6.3), randf_range(9.8, 11.8)))
@@ -275,37 +349,45 @@ func _end_point(player_won: bool, reason := "Point ended") -> void:
 func _reset_point() -> void:
 	if _ball_body != null:
 		_ball_body.stop_at(SERVE_POSITION)
+	_player_target = Vector3(0, 0, PLAYER_Z + 1.0)
+	_ai_target = Vector3(0, 0, AI_Z - 1.0)
+	if _player_avatar != null:
+		_player_avatar.position = _player_target
+	if _ai_avatar != null:
+		_ai_avatar.position = _ai_target
 	_set_state(STATE_SERVE_READY)
-	_last_feedback = "Serve ready. Space or webcam serve starts the point."
+	_last_feedback = "Serve ready. Space starts the point; arrows move, double-tap left/right swings."
 	_last_timing = "waiting"
 	_emit_status(_last_feedback)
 
 
 func _build_court() -> void:
-	_add_box("OuterFloor", Vector3(15.0, 0.06, 25.0), Vector3.ZERO, COLOR_OUTER_FLOOR)
-	_add_box("ArenaShadow", Vector3(13.0, 0.02, 22.2), Vector3(0, 0.04, 0), COLOR_SKY_SHADOW, false)
-	_add_box("Court", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3.ZERO, COLOR_COURT)
-	_add_box("PlayerServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, 2.25), COLOR_SERVICE_BOX, false)
-	_add_box("AIServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.08, -2.25), COLOR_SERVICE_BOX, false)
-	_add_box("PlayerBaseline", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.13, PLAYER_Z), COLOR_LINE, false)
-	_add_box("AIBaseline", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.13, AI_Z), COLOR_LINE, false)
-	_add_box("LeftSideline", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(-COURT_WIDTH * 0.5, 0.13, 0), COLOR_LINE, false)
-	_add_box("RightSideline", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(COURT_WIDTH * 0.5, 0.13, 0), COLOR_LINE, false)
-	_add_box("CenterLine", Vector3(0.08, 0.03, COURT_LENGTH), Vector3(0, 0.14, 0), COLOR_LINE, false)
-	_add_box("PlayerServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, 4.5), COLOR_LINE, false)
-	_add_box("AIServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, -4.5), COLOR_LINE, false)
-	_add_box("Net", Vector3(COURT_WIDTH + 0.35, 0.7, 0.08), Vector3(0, 0.48, NET_Z), COLOR_NET)
-	_add_box("LeftNetPost", Vector3(0.14, 1.0, 0.14), Vector3(-COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
-	_add_box("RightNetPost", Vector3(0.14, 1.0, 0.14), Vector3(COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
-	_add_box("NetTape", Vector3(COURT_WIDTH + 0.45, 0.08, 0.11), Vector3(0, 0.86, NET_Z), COLOR_LINE, false)
+	_add_box("RunoffFloor", Vector3(15.0, 0.06, 25.0), Vector3.ZERO, COLOR_RUNOFF)
+	_add_box("CourtApron", Vector3(12.4, 0.08, 21.4), Vector3(0, 0.04, 0), COLOR_OUTER_FLOOR)
+	_add_box("ArenaShadow", Vector3(10.4, 0.02, 19.4), Vector3(0, 0.09, 0), COLOR_SKY_SHADOW, false)
+	_add_box("Court", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3(0, 0.11, 0), COLOR_COURT)
+	_add_box("PlayerServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.16, 2.25), COLOR_SERVICE_BOX, false)
+	_add_box("AIServiceBox", Vector3(COURT_WIDTH - 0.8, 0.025, 4.2), Vector3(0, 0.16, -2.25), COLOR_SERVICE_BOX, false)
+	_add_box("PlayerBaseline", Vector3(COURT_WIDTH, 0.035, 0.09), Vector3(0, 0.2, PLAYER_Z), COLOR_LINE, false)
+	_add_box("AIBaseline", Vector3(COURT_WIDTH, 0.035, 0.09), Vector3(0, 0.2, AI_Z), COLOR_LINE, false)
+	_add_box("LeftDoublesSideline", Vector3(0.09, 0.035, COURT_LENGTH), Vector3(-COURT_WIDTH * 0.5, 0.2, 0), COLOR_LINE, false)
+	_add_box("RightDoublesSideline", Vector3(0.09, 0.035, COURT_LENGTH), Vector3(COURT_WIDTH * 0.5, 0.2, 0), COLOR_LINE, false)
+	_add_box("LeftSinglesSideline", Vector3(0.07, 0.035, COURT_LENGTH), Vector3(-COURT_WIDTH * 0.34, 0.205, 0), COLOR_LINE, false)
+	_add_box("RightSinglesSideline", Vector3(0.07, 0.035, COURT_LENGTH), Vector3(COURT_WIDTH * 0.34, 0.205, 0), COLOR_LINE, false)
+	_add_box("CenterServiceLine", Vector3(0.075, 0.035, 9.0), Vector3(0, 0.21, 0), COLOR_LINE, false)
+	_add_box("PlayerServiceLine", Vector3(COURT_WIDTH - 0.8, 0.035, 0.09), Vector3(0, 0.21, 4.5), COLOR_LINE, false)
+	_add_box("AIServiceLine", Vector3(COURT_WIDTH - 0.8, 0.035, 0.09), Vector3(0, 0.21, -4.5), COLOR_LINE, false)
+	_add_box("PlayerCenterMark", Vector3(0.1, 0.035, 0.42), Vector3(0, 0.21, PLAYER_Z - 0.2), COLOR_LINE, false)
+	_add_box("AICenterMark", Vector3(0.1, 0.035, 0.42), Vector3(0, 0.21, AI_Z + 0.2), COLOR_LINE, false)
+	_add_box("BackdropWall", Vector3(10.5, 3.0, 0.18), Vector3(0, 1.5, AI_Z - 3.15), COLOR_BACKDROP, false)
+	_add_box("Net", Vector3(COURT_WIDTH + 0.45, 0.62, 0.08), Vector3(0, 0.52, NET_Z), COLOR_NET)
+	_add_box("LeftNetPost", Vector3(0.13, 1.0, 0.13), Vector3(-COURT_WIDTH * 0.54, 0.58, NET_Z), COLOR_RACKET)
+	_add_box("RightNetPost", Vector3(0.13, 1.0, 0.13), Vector3(COURT_WIDTH * 0.54, 0.58, NET_Z), COLOR_RACKET)
+	_add_box("NetTape", Vector3(COURT_WIDTH + 0.55, 0.07, 0.11), Vector3(0, 0.87, NET_Z), COLOR_LINE, false)
 	for x in [-3.2, -2.4, -1.6, -0.8, 0.0, 0.8, 1.6, 2.4, 3.2]:
-		_add_box("NetCord%s" % str(x), Vector3(0.025, 0.64, 0.09), Vector3(x, 0.5, NET_Z), Color(0.94, 0.96, 0.9, 0.58), false)
-	_add_box("PlayerTargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
-	_add_box("PlayerTargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, 5.9), Color(0.95, 1.0, 0.25, 0.55), false)
-	_add_box("AITargetLeft", Vector3(0.8, 0.035, 0.8), Vector3(-2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
-	_add_box("AITargetRight", Vector3(0.8, 0.035, 0.8), Vector3(2.1, 0.16, -5.9), Color(0.95, 1.0, 0.25, 0.35), false)
-	_add_avatar("Player", Vector3(0, 0, PLAYER_Z + 1.0), COLOR_PLAYER, -1.0)
-	_add_avatar("AI", Vector3(0, 0, AI_Z - 1.0), COLOR_AI, 1.0)
+		_add_box("NetCord%s" % str(x), Vector3(0.025, 0.58, 0.09), Vector3(x, 0.53, NET_Z), Color(0.94, 0.96, 0.9, 0.5), false)
+	_player_avatar = _add_avatar("Player", _player_target, COLOR_PLAYER, -1.0)
+	_ai_avatar = _add_avatar("AI", _ai_target, COLOR_AI, 1.0)
 	_add_box("LeftWall", Vector3(0.12, 2.0, COURT_LENGTH + 2.0), Vector3(-COURT_WIDTH * 0.64, 1.0, 0), Color(0, 0, 0, 0), true, false)
 	_add_box("RightWall", Vector3(0.12, 2.0, COURT_LENGTH + 2.0), Vector3(COURT_WIDTH * 0.64, 1.0, 0), Color(0, 0, 0, 0), true, false)
 	_add_box("BackWall", Vector3(COURT_WIDTH + 2.0, 2.0, 0.12), Vector3(0, 1.0, COURT_LENGTH * 0.64), Color(0, 0, 0, 0), true, false)
@@ -371,11 +453,12 @@ func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color,
 	add_child(node)
 
 
-func _add_avatar(node_name: String, position: Vector3, color: Color, facing: float) -> void:
+func _add_avatar(node_name: String, position: Vector3, color: Color, facing: float) -> Node3D:
 	var accent := Color(0.06, 0.15, 0.35) if node_name == "Player" else Color(0.42, 0.06, 0.04)
 	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(node_name, color, accent, facing, "tennis")
 	avatar.position = position
 	add_child(avatar)
+	return avatar
 
 
 func _mesh(node_name: String, mesh: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
@@ -477,7 +560,7 @@ func _set_state(next_state: String) -> void:
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Tennis\nPose FPS %.1f | %s | Last P%d %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D | P2 U/I/O + J/L" % [
+	var text := "Motion Sports Tennis\nPose FPS %.1f | %s | Last P%d %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D aim + arrows move + double-tap Left/Right swing | P2 U/I/O + J/L" % [
 		_last_pose_fps,
 		_last_pose_summary,
 		_last_player_id,

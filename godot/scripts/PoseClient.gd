@@ -51,10 +51,16 @@ func _read_packets() -> void:
 		if event.get("type", "") == "status":
 			connection_changed.emit(str(event.get("status", "connected")))
 		elif event.get("type", "") == "debug_pose":
+			event["player_id"] = _normalized_player_id(event)
 			debug_pose_received.emit(event)
 		elif _is_valid_gesture(event):
+			event["player_id"] = _normalized_player_id(event)
 			gesture_received.emit(event)
 
 
 func _is_valid_gesture(event: Dictionary) -> bool:
 	return event.has("gesture") and event.has("power") and event.has("direction") and event.has("confidence")
+
+
+func _normalized_player_id(event: Dictionary) -> int:
+	return clampi(int(event.get("player_id", 1)), 1, 2)

@@ -34,17 +34,26 @@ var team_b_score := 0
 var teams := {}
 var _status_label: Label
 var _last_gesture := "none"
+var _last_player_id := 1
+var _court_built := false
 
 
 func _ready() -> void:
 	configure_teams(1)
 	if build_preview_on_ready:
-		_build_court()
+		build_preview()
 	_set_state(State.SERVE_READY, "Volleyball 2v2 scaffold ready")
 
 func start_placeholder() -> void:
 	enabled = true
 	_emit_status("Volleyball 2v2 placeholder ready")
+
+
+func build_preview() -> void:
+	if _court_built:
+		return
+	_build_court()
+	_court_built = true
 
 
 func set_status_label(label: Label) -> void:
@@ -81,6 +90,7 @@ func configure_teams(human_players: int, humans_same_team := true) -> void:
 
 
 func handle_gesture_event(event: Dictionary) -> void:
+	var player_id := _event_player_id(event)
 	var gesture := str(event.get("gesture", ""))
 	if not VOLLEYBALL_GESTURES.has(gesture):
 		return
@@ -89,6 +99,7 @@ func handle_gesture_event(event: Dictionary) -> void:
 		return
 
 	_last_gesture = gesture
+	_last_player_id = player_id
 	match gesture:
 		"serve":
 			if state == State.SERVE_READY:
@@ -101,6 +112,10 @@ func handle_gesture_event(event: Dictionary) -> void:
 			_record_team_touch(active_team, gesture)
 		"block":
 			_set_state(State.RALLY, "Block placeholder")
+
+
+func _physics_process(_delta: float) -> void:
+	_update_keyboard_input()
 
 
 func end_point(winning_team: String) -> void:
@@ -139,6 +154,21 @@ func _record_team_touch(team_id: String, gesture: String) -> void:
 			_set_state(State.TEAM_TOUCH_2, "Touch 2: %s" % gesture)
 		3:
 			_set_state(State.TEAM_TOUCH_3, "Touch 3: %s" % gesture)
+
+
+func _update_keyboard_input() -> void:
+	if Input.is_action_just_pressed("serve"):
+		handle_gesture_event(_keyboard_event("serve", 1, 0.7))
+	if Input.is_action_just_pressed("forehand"):
+		handle_gesture_event(_keyboard_event("bump", 1, 0.7))
+	if Input.is_action_just_pressed("backhand"):
+		handle_gesture_event(_keyboard_event("set", 1, 0.65))
+	if Input.is_action_just_pressed("serve_p2"):
+		handle_gesture_event(_keyboard_event("serve", 2, 0.7))
+	if Input.is_action_just_pressed("forehand_p2"):
+		handle_gesture_event(_keyboard_event("bump", 2, 0.7))
+	if Input.is_action_just_pressed("backhand_p2"):
+		handle_gesture_event(_keyboard_event("set", 2, 0.65))
 
 
 func _build_court() -> void:
@@ -208,18 +238,38 @@ func _make_slot(id: String, role: String, human_controlled: bool, spawn: Vector3
 	}
 
 
+func _keyboard_event(gesture: String, player_id: int, power: float) -> Dictionary:
+	return {
+		"type": "gesture",
+		"sport": "volleyball",
+		"player_id": player_id,
+		"gesture": gesture,
+		"phase": "completed",
+		"hand": "both",
+		"power": power,
+		"direction": 0.0,
+		"confidence": 1.0,
+		"source": "keyboard",
+	}
+
+
+func _event_player_id(event: Dictionary) -> int:
+	return clampi(int(event.get("player_id", 1)), 1, 2)
+
+
 func _set_state(next_state: int, reason: String) -> void:
 	state = next_state
 	_emit_status(reason)
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Volleyball\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nLast gesture: %s\n%s" % [
+	var text := "Motion Sports Volleyball\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nLast gesture: P%d %s\n%s\nP1 Space/F/B | P2 U/I/O" % [
 		str(teams.get("mode", ASSIGNMENT_SINGLE_PLAYER)),
 		team_a_score,
 		team_b_score,
 		_state_name(state),
 		team_touch_count,
+		_last_player_id,
 		_last_gesture,
 		message,
 	]

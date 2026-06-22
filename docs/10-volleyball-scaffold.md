@@ -74,6 +74,7 @@ Volleyball reuses the same WebSocket event shape already consumed by `PoseClient
 {
   "type": "gesture",
   "sport": "volleyball",
+  "player_id": 2,
   "gesture": "bump",
   "phase": "completed",
   "hand": "both",
@@ -87,6 +88,7 @@ Volleyball reuses the same WebSocket event shape already consumed by `PoseClient
 The Godot side requires the same core fields as tennis:
 
 - `gesture`
+- `player_id`
 - `power`
 - `direction`
 - `confidence`

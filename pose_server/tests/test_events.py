@@ -23,6 +23,13 @@ def test_tennis_event_clamps_values() -> None:
     assert event.confidence == 1.0
     assert event.type == "gesture"
     assert event.sport == "tennis"
+    assert event.player_id == 1
+
+
+def test_tennis_event_clamps_player_id() -> None:
+    assert GestureEvent.tennis("serve", player_id=2).player_id == 2
+    assert GestureEvent.tennis("serve", player_id=0).player_id == 1
+    assert GestureEvent.tennis("serve", player_id=99).player_id == 2
 
 
 def test_camera_default_index_reads_settings() -> None:

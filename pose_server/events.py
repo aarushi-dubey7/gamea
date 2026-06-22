@@ -8,6 +8,7 @@ from time import monotonic
 class GestureEvent:
     type: str
     sport: str
+    player_id: int
     gesture: str
     phase: str
     hand: str
@@ -25,10 +26,12 @@ class GestureEvent:
         power: float = 0.75,
         direction: float = 0.0,
         confidence: float = 1.0,
+        player_id: int = 1,
     ) -> "GestureEvent":
         return cls(
             type="gesture",
             sport="tennis",
+            player_id=max(1, min(2, player_id)),
             gesture=gesture,
             phase="completed",
             hand=hand,
@@ -48,4 +51,3 @@ def status_event(status: str) -> dict[str, object]:
         "status": status,
         "server_time": monotonic(),
     }
-

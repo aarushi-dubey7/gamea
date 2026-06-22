@@ -30,12 +30,13 @@ var _ball_body: RigidBody3D
 var _status_label: Label
 var _score_player := 0
 var _score_ai := 0
-var _aim := 0.0
+var _aim_by_player := {1: 0.0, 2: 0.0}
 var _state := STATE_SERVE_READY
 var _points_to_win := 7
 var _win_by_two := false
 var _last_pose_fps := 0.0
 var _last_gesture := "none"
+var _last_player_id := 1
 var _point_reset_seconds := 0.0
 
 
@@ -64,8 +65,10 @@ func _physics_process(delta: float) -> void:
 
 
 func handle_gesture_event(event: Dictionary) -> void:
+	var player_id := _event_player_id(event)
 	var gesture := str(event.get("gesture", ""))
 	_last_gesture = gesture
+	_last_player_id = player_id
 	if gesture == "serve" and _state == STATE_SERVE_READY:
 		_serve(float(event.get("power", 0.65)), float(event.get("direction", 0.0)))
 	elif gesture == "forehand" or gesture == "backhand":
@@ -84,15 +87,25 @@ func handle_pose_connection_status(status: String) -> void:
 
 func _update_keyboard_input() -> void:
 	if Input.is_action_pressed("aim_left"):
-		_aim = max(_aim - 0.025, -1.0)
+		_set_aim(1, _aim_for_player(1) - 0.025)
 	if Input.is_action_pressed("aim_right"):
-		_aim = min(_aim + 0.025, 1.0)
+		_set_aim(1, _aim_for_player(1) + 0.025)
 	if Input.is_action_just_pressed("serve"):
-		handle_gesture_event({"gesture": "serve", "power": 0.7, "direction": _aim, "confidence": 1.0})
+		handle_gesture_event(_keyboard_event("serve", 1, 0.7))
 	if Input.is_action_just_pressed("forehand"):
-		handle_gesture_event({"gesture": "forehand", "power": 0.8, "direction": _aim, "confidence": 1.0})
+		handle_gesture_event(_keyboard_event("forehand", 1, 0.8))
 	if Input.is_action_just_pressed("backhand"):
-		handle_gesture_event({"gesture": "backhand", "power": 0.72, "direction": _aim, "confidence": 1.0})
+		handle_gesture_event(_keyboard_event("backhand", 1, 0.72))
+	if Input.is_action_pressed("aim_left_p2"):
+		_set_aim(2, _aim_for_player(2) - 0.025)
+	if Input.is_action_pressed("aim_right_p2"):
+		_set_aim(2, _aim_for_player(2) + 0.025)
+	if Input.is_action_just_pressed("serve_p2"):
+		handle_gesture_event(_keyboard_event("serve", 2, 0.7))
+	if Input.is_action_just_pressed("forehand_p2"):
+		handle_gesture_event(_keyboard_event("forehand", 2, 0.8))
+	if Input.is_action_just_pressed("backhand_p2"):
+		handle_gesture_event(_keyboard_event("backhand", 2, 0.72))
 
 
 func _update_point_timer(delta: float) -> void:
@@ -140,7 +153,7 @@ func _try_player_hit(event: Dictionary) -> void:
 		return
 
 	_ball_body.launch(Vector3(direction * 5.0, 4.5 + power * 2.5, -8.5 - power * 5.0))
-	_emit_status("Hit: %s power %.2f aim %.2f" % [event.get("gesture", "swing"), power, direction])
+	_emit_status("P%d hit: %s power %.2f aim %.2f" % [_event_player_id(event), event.get("gesture", "swing"), power, direction])
 
 
 func _ai_return() -> void:
@@ -325,20 +338,49 @@ func _has_match_winner() -> bool:
 	return gap >= 2 if _win_by_two else true
 
 
+func _keyboard_event(gesture: String, player_id: int, power: float) -> Dictionary:
+	return {
+		"type": "gesture",
+		"sport": "tennis",
+		"player_id": player_id,
+		"gesture": gesture,
+		"phase": "completed",
+		"hand": "right",
+		"power": power,
+		"direction": _aim_for_player(player_id),
+		"confidence": 1.0,
+		"source": "keyboard",
+	}
+
+
+func _event_player_id(event: Dictionary) -> int:
+	return clampi(int(event.get("player_id", 1)), 1, 2)
+
+
+func _aim_for_player(player_id: int) -> float:
+	return float(_aim_by_player.get(_event_player_id({"player_id": player_id}), 0.0))
+
+
+func _set_aim(player_id: int, value: float) -> void:
+	_aim_by_player[_event_player_id({"player_id": player_id})] = clamp(value, -1.0, 1.0)
+
+
 func _set_state(next_state: String) -> void:
 	_state = next_state
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Tennis\nPose FPS %.1f | Last %s | Score P1 %d - AI %d | State %s\nFirst to %d%s | Aim %.2f\n%s\nSpace serve | F/B swing | A/D aim" % [
+	var text := "Motion Sports Tennis\nPose FPS %.1f | Last P%d %s | Score P1 %d - AI %d | State %s\nFirst to %d%s | Aim P1 %.2f P2 %.2f\n%s\nP1 Space/F/B + A/D | P2 U/I/O + J/L" % [
 		_last_pose_fps,
+		_last_player_id,
 		_last_gesture,
 		_score_player,
 		_score_ai,
 		_state,
 		_points_to_win,
 		" win by 2" if _win_by_two else "",
-		_aim,
+		_aim_for_player(1),
+		_aim_for_player(2),
 		message,
 	]
 	if _status_label != null:

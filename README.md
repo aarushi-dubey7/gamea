@@ -27,6 +27,7 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 - [Blockers And Open Questions](./docs/08-blockers-and-open-questions.md)
 - [Preview Instructions](./docs/09-preview.md)
 - [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
+- [Two-Player Input and Split-Screen State](./docs/11-two-player-state.md)
 
 ## Recommended First Implementation Target
 

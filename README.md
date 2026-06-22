@@ -41,7 +41,7 @@ Build keyboard-driven tennis in Godot before webcam control. That proves the ral
 
 ## Run The Prototype Setup
 
-Start the simulated pose server:
+Start the simulated pose server. This does not request webcam permission; it emits a timed tennis serve, forehand, and backhand sequence over the same WebSocket path used by webcam gestures:
 
 ```sh
 scripts/run_pose_server.sh
@@ -65,3 +65,13 @@ Run checks:
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
 ```
+
+## Tennis Playtest Controls
+
+- `Space`: serve when the HUD says `serve_ready`.
+- `F`: forehand swing.
+- `B`: backhand swing.
+- `A` / `D`: aim left or right before serving or swinging.
+- `scripts/run_pose_server.sh`: simulated gesture playtest path for no-webcam testing.
+
+The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app.

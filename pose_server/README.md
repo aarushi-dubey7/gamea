@@ -23,6 +23,8 @@ Run the simulated gesture server without a webcam:
 .conda-env/bin/python -m pose_server.main --simulate
 ```
 
+For the tennis prototype, `--simulate` emits a repeating serve, forehand, and backhand sequence with delays tuned for short rallies against the default AI. The repository helper `scripts/run_pose_server.sh` runs this mode by default, so it is the safest playtest path when camera permission is unavailable.
+
 Run the real webcam pipeline:
 
 ```sh

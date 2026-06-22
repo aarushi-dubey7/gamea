@@ -1,6 +1,7 @@
 from pose_server.camera_devices import choose_camera, list_available_cameras
 from pose_server.events import GestureEvent
 from pose_server.landmarks import LandmarkPoint, PoseFrame
+from pose_server.simulated_gestures import SIMULATED_TENNIS_SEQUENCE
 from pose_server.settings import (
     camera_default_index,
     camera_selection_is_interactive,
@@ -113,6 +114,19 @@ def test_debug_pose_event_shape() -> None:
 
     assert event["type"] == "debug_pose"
     assert event["right_wrist"] is not None
+
+
+def test_simulated_tennis_sequence_starts_with_playable_events() -> None:
+    first_delay, first_event = SIMULATED_TENNIS_SEQUENCE[0]
+    second_delay, second_event = SIMULATED_TENNIS_SEQUENCE[1]
+    third_delay, third_event = SIMULATED_TENNIS_SEQUENCE[2]
+
+    assert first_delay < 1.0
+    assert first_event.gesture == "serve"
+    assert second_delay > 2.0
+    assert second_event.gesture == "forehand"
+    assert third_delay > 2.0
+    assert third_event.gesture == "backhand"
 
 
 def _pose_frame(

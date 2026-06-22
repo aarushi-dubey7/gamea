@@ -10,6 +10,8 @@ From the repository root, start the simulated pose server:
 scripts/run_pose_server.sh
 ```
 
+This helper runs `pose_server.main --simulate`, so it never asks macOS for camera permission. The simulated source sends a quick serve and then timed forehand/backhand swings intended to line up with the AI return window.
+
 In a second terminal, launch Godot:
 
 ```sh
@@ -24,6 +26,15 @@ F      forehand
 B      backhand
 A/D    aim left/right
 ```
+
+The tennis HUD reports whether each swing was early, late, ignored for low confidence, or accepted as a valid hit. It also shows pose FPS, last gesture, ball velocity, score, and state.
+
+## Troubleshooting Tennis Input
+
+- If the HUD says `Pose server: connecting`, start `scripts/run_pose_server.sh` before launching Godot or wait for reconnect.
+- If simulated swings miss repeatedly, reset the scene and leave the keyboard untouched for one full simulated cycle; the sequence is timed for the default AI return.
+- If webcam mode cannot open the camera, grant camera permission to the terminal app used to start `.conda-env/bin/python -m pose_server.main`, then restart that app.
+- If keyboard input works but webcam gestures do not, confirm the HUD pose FPS is nonzero and the last gesture changes to `serve`, `forehand`, or `backhand`.
 
 ## Direct Commands
 

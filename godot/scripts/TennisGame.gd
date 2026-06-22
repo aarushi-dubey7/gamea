@@ -24,6 +24,11 @@ const STATE_SERVE_READY := "serve_ready"
 const STATE_RALLY := "rally"
 const STATE_POINT_ENDED := "point_ended"
 const STATE_MATCH_ENDED := "match_ended"
+const PLAYER_HIT_MIN_Z := 3.35
+const PLAYER_HIT_MAX_Z := 8.65
+const PLAYER_HIT_IDEAL_Z := 6.65
+const PLAYER_HIT_WINDOW := 1.85
+const MIN_GESTURE_CONFIDENCE := 0.55
 
 var _ball: MeshInstance3D
 var _ball_body: RigidBody3D
@@ -36,6 +41,9 @@ var _points_to_win := 7
 var _win_by_two := false
 var _last_pose_fps := 0.0
 var _last_gesture := "none"
+var _last_feedback := "Serve with Space or a webcam serve gesture."
+var _last_timing := "waiting"
+var _last_pose_summary := "no pose frames yet"
 var _point_reset_seconds := 0.0
 
 
@@ -65,21 +73,36 @@ func _physics_process(delta: float) -> void:
 
 func handle_gesture_event(event: Dictionary) -> void:
 	var gesture := str(event.get("gesture", ""))
+	var sport := str(event.get("sport", "tennis"))
+	if sport != "" and sport != "tennis":
+		_last_feedback = "Ignored %s gesture for %s" % [gesture, sport]
+		_emit_status(_last_feedback)
+		return
+
 	_last_gesture = gesture
-	if gesture == "serve" and _state == STATE_SERVE_READY:
-		_serve(float(event.get("power", 0.65)), float(event.get("direction", 0.0)))
-	elif gesture == "forehand" or gesture == "backhand":
-		_try_player_hit(event)
-	else:
-		_emit_status("Gesture ignored")
+	match gesture:
+		"serve":
+			_try_serve(event)
+		"forehand", "backhand":
+			_try_player_hit(event)
+		_:
+			_last_feedback = "Gesture ignored: %s" % gesture
+			_emit_status(_last_feedback)
 
 
 func handle_debug_pose_event(event: Dictionary) -> void:
 	_last_pose_fps = float(event.get("fps", 0.0))
+	var wrist: Variant = event.get("right_wrist")
+	if typeof(wrist) == TYPE_DICTIONARY:
+		_last_pose_summary = "wrist %.2f, %.2f" % [float(wrist.get("x", 0.0)), float(wrist.get("y", 0.0))]
+	else:
+		_last_pose_summary = "pose frame"
+	_emit_status(_last_feedback)
 
 
 func handle_pose_connection_status(status: String) -> void:
-	_emit_status("Pose server: %s" % status)
+	_last_feedback = "Pose server: %s" % status
+	_emit_status(_last_feedback)
 
 
 func _update_keyboard_input() -> void:
@@ -107,49 +130,113 @@ func _update_ball() -> void:
 	if _state != STATE_RALLY:
 		return
 
-	if abs(_ball_body.position.x) > COURT_WIDTH * 0.58 or abs(_ball_body.position.z) > COURT_LENGTH * 0.58:
-		_end_point(_ball_body.position.z < 0.0)
+	if abs(_ball_body.position.x) > COURT_WIDTH * 0.58:
+		_end_point(_ball_body.position.z < 0.0, "Wide")
+		return
+
+	if _ball_body.position.z > COURT_LENGTH * 0.58:
+		_end_point(false, "Player missed long")
+		return
+
+	if _ball_body.position.z < -COURT_LENGTH * 0.58:
+		_end_point(true, "AI hit long")
 		return
 
 	if _ball_body.position.z < AI_Z + 1.0 and _ball_body.linear_velocity.z < 0.0:
 		_ai_return()
 
 
+func _try_serve(event: Dictionary) -> void:
+	if _state == STATE_MATCH_ENDED:
+		_last_feedback = "Match ended. Restart the scene to play again."
+		_emit_status(_last_feedback)
+		return
+
+	if _state != STATE_SERVE_READY:
+		_last_feedback = "Serve ignored: point already live"
+		_emit_status(_last_feedback)
+		return
+
+	var confidence: float = clamp(float(event.get("confidence", 1.0)), 0.0, 1.0)
+	if confidence < MIN_GESTURE_CONFIDENCE:
+		_last_feedback = "Serve ignored: low confidence %.2f" % confidence
+		_emit_status(_last_feedback)
+		return
+
+	_serve(float(event.get("power", 0.65)), float(event.get("direction", _aim)))
+
+
 func _serve(power: float, direction: float) -> void:
+	power = clamp(power, 0.25, 1.0)
+	direction = clamp(direction, -1.0, 1.0)
 	_set_state(STATE_RALLY)
 	_ball_body.reset_and_launch(
-		Vector3(direction * 1.2, 1.0, PLAYER_Z),
-		Vector3(direction * 3.0, 4.2 + power, -9.0 - power * 3.0)
+		Vector3(direction * 1.15, 1.05, PLAYER_Z),
+		Vector3(direction * 2.6, 5.1 + power * 1.2, -10.2 - power * 2.4)
 	)
-	_emit_status("Serve started")
+	_last_timing = "serve"
+	_last_feedback = "Serve in. Get ready for the AI return."
+	_emit_status(_last_feedback)
 
 
 func _try_player_hit(event: Dictionary) -> void:
 	if _state != STATE_RALLY:
-		_emit_status("Swing ignored: not in rally")
+		_last_feedback = "Swing ignored: not in rally"
+		_last_timing = "waiting"
+		_emit_status(_last_feedback)
 		return
-	if _ball_body.position.z < 2.5 or _ball_body.position.z > PLAYER_Z + 1.5:
-		_emit_status("Swing missed: bad timing")
+
+	var confidence: float = clamp(float(event.get("confidence", 1.0)), 0.0, 1.0)
+	if confidence < MIN_GESTURE_CONFIDENCE:
+		_last_feedback = "Swing ignored: low confidence %.2f" % confidence
+		_last_timing = "ignored"
+		_emit_status(_last_feedback)
+		return
+
+	if _ball_body.linear_velocity.z <= 0.0:
+		_last_feedback = "Swing early: wait for the ball to come back."
+		_last_timing = "early"
+		_emit_status(_last_feedback)
 		return
 
 	var power: float = clamp(float(event.get("power", 0.7)), 0.2, 1.0)
 	var direction: float = clamp(float(event.get("direction", 0.0)), -1.0, 1.0)
-	var confidence: float = clamp(float(event.get("confidence", 1.0)), 0.0, 1.0)
-	if confidence < 0.55:
-		_emit_status("Swing ignored: low confidence")
+	var ball_z := _ball_body.position.z
+	if ball_z < PLAYER_HIT_MIN_Z:
+		_last_feedback = "Swing early: ball is still across the net."
+		_last_timing = "early"
+		_emit_status(_last_feedback)
+		return
+	if ball_z > PLAYER_HIT_MAX_Z:
+		_last_feedback = "Swing late: ball passed you."
+		_last_timing = "late"
+		_emit_status(_last_feedback)
 		return
 
-	_ball_body.launch(Vector3(direction * 5.0, 4.5 + power * 2.5, -8.5 - power * 5.0))
-	_emit_status("Hit: %s power %.2f aim %.2f" % [event.get("gesture", "swing"), power, direction])
+	var timing_error: float = abs(ball_z - PLAYER_HIT_IDEAL_Z)
+	var timing_quality: float = clamp(1.0 - timing_error / PLAYER_HIT_WINDOW, 0.35, 1.0)
+	var gesture := str(event.get("gesture", "swing"))
+	var side_bias: float = -0.18 if gesture == "forehand" else 0.18
+	var shot_x: float = clamp(direction + side_bias, -1.0, 1.0)
+	var height: float = 4.9 + power * 1.55 + timing_quality * 0.8
+	var depth: float = -9.3 - power * 2.6 - timing_quality * 1.4
+
+	_ball_body.launch(Vector3(shot_x * 4.0, height, depth))
+	_last_timing = "good" if timing_quality >= 0.72 else "ok"
+	_last_feedback = "Hit %s: %s timing, power %.2f, aim %.2f" % [gesture, _last_timing, power, shot_x]
+	_emit_status(_last_feedback)
 
 
 func _ai_return() -> void:
-	var target_x := randf_range(-2.4, 2.4)
-	_ball_body.launch(Vector3(target_x * 0.6, randf_range(4.5, 6.5), randf_range(8.0, 11.5)))
-	_emit_status("AI return")
+	var target_x := randf_range(-2.1, 2.1)
+	var cross_court: float = clamp(target_x - _ball_body.position.x, -3.0, 3.0)
+	_ball_body.launch(Vector3(cross_court * 0.9, randf_range(5.1, 6.3), randf_range(9.8, 11.8)))
+	_last_feedback = "AI return. Swing as the ball reaches your side."
+	_last_timing = "incoming"
+	_emit_status(_last_feedback)
 
 
-func _end_point(player_won: bool) -> void:
+func _end_point(player_won: bool, reason := "Point ended") -> void:
 	if _state != STATE_RALLY:
 		return
 	if player_won:
@@ -159,18 +246,23 @@ func _end_point(player_won: bool) -> void:
 	_ball_body.stop_at(SERVE_POSITION)
 	if _has_match_winner():
 		_set_state(STATE_MATCH_ENDED)
-		_emit_status("Match ended")
+		_last_feedback = "Match ended: %s" % ("Player wins" if _score_player > _score_ai else "AI wins")
+		_emit_status(_last_feedback)
 		return
 	_set_state(STATE_POINT_ENDED)
 	_point_reset_seconds = 0.9
-	_emit_status("Point ended  Player %d - AI %d" % [_score_player, _score_ai])
+	_last_feedback = "%s. Point %s." % [reason, "Player" if player_won else "AI"]
+	_last_timing = "point"
+	_emit_status(_last_feedback)
 
 
 func _reset_point() -> void:
 	if _ball_body != null:
 		_ball_body.stop_at(SERVE_POSITION)
 	_set_state(STATE_SERVE_READY)
-	_emit_status("Serve ready")
+	_last_feedback = "Serve ready. Space or webcam serve starts the point."
+	_last_timing = "waiting"
+	_emit_status(_last_feedback)
 
 
 func _build_court() -> void:
@@ -304,7 +396,7 @@ func _cylinder_mesh(radius: float, height: float, radial_segments: int) -> Cylin
 
 func _on_ball_sleeping() -> void:
 	if _state == STATE_RALLY:
-		_end_point(_ball_body.position.z < 0.0)
+		_end_point(_ball_body.position.z < 0.0, "Ball stopped")
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -330,15 +422,20 @@ func _set_state(next_state: String) -> void:
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Tennis\nPose FPS %.1f | Last %s | Score P1 %d - AI %d | State %s\nFirst to %d%s | Aim %.2f\n%s\nSpace serve | F/B swing | A/D aim" % [
+	var text := "Motion Sports Tennis\nPose FPS %.1f | %s | Last %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nSpace serve | F/B swing | A/D aim" % [
 		_last_pose_fps,
+		_last_pose_summary,
 		_last_gesture,
+		_last_timing,
 		_score_player,
 		_score_ai,
 		_state,
 		_points_to_win,
 		" win by 2" if _win_by_two else "",
 		_aim,
+		_ball_body.position.z if _ball_body != null else 0.0,
+		_ball_body.linear_velocity.x if _ball_body != null else 0.0,
+		_ball_body.linear_velocity.z if _ball_body != null else 0.0,
 		message,
 	]
 	if _status_label != null:

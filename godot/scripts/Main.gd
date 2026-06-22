@@ -2,6 +2,7 @@ extends Node3D
 
 const TennisGameScene := preload("res://scripts/TennisGame.gd")
 const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd")
+const CalibrationDebugViewScene := preload("res://scripts/CalibrationDebugView.gd")
 
 const SPORT_TENNIS := "tennis"
 const SPORT_VOLLEYBALL := "volleyball"
@@ -26,9 +27,13 @@ var _active_game: Node
 var _sport_buttons: Dictionary = {}
 var _player_buttons: Dictionary = {}
 var _split_button: Button
+var _setup_button: Button
 var _launch_button: Button
 var _status_badge: Label
 var _loading_progress := 0.0
+var _calibration_view: CanvasLayer
+var _calibration_completed := false
+var _last_connection_status := "connecting"
 
 
 func _ready() -> void:
@@ -46,6 +51,7 @@ func _ready() -> void:
 	_show_loading_step(48.0, "Preparing sport picker")
 	_build_shell_arena()
 	_build_shell_ui()
+	_build_calibration_view()
 	_apply_shell_state()
 	_show_loading_step(72.0, "Building courts")
 	_frame_preview_cameras()
@@ -109,6 +115,13 @@ func _build_shell_ui() -> void:
 
 	layout.add_child(_section_label("View"))
 	_split_button = _add_choice_button(layout, "Vertical Split Screen", Callable(self, "_toggle_split_screen"))
+
+	_setup_button = Button.new()
+	_setup_button.text = "Camera Setup"
+	_setup_button.custom_minimum_size = Vector2(220, 48)
+	_setup_button.add_theme_font_size_override("font_size", 19)
+	_setup_button.pressed.connect(_open_manual_calibration_view)
+	layout.add_child(_setup_button)
 
 	_launch_button = Button.new()
 	_launch_button.text = "Launch"
@@ -180,9 +193,18 @@ func _apply_shell_state() -> void:
 		var player_text := "single-player vs AI" if _player_count == 1 else "two-player local"
 		var view_text := "vertical split" if _vertical_split_screen and _player_count == 2 else "single camera"
 		_status_badge.text = "%s - %s - %s" % [_selected_sport.capitalize(), player_text, view_text]
+	if _calibration_view != null:
+		_calibration_view.configure(_player_count, game_config.settings)
 
 
 func _launch_selected_game() -> void:
+	if _should_gate_launch_for_calibration():
+		_open_calibration_view()
+		return
+	_launch_game_now()
+
+
+func _launch_game_now() -> void:
 	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen)
 	shell_layer.visible = false
 	status_panel.visible = true
@@ -216,6 +238,8 @@ func _finish_loading() -> void:
 		tween.tween_property(loading_layer, "offset:y", -get_viewport().get_visible_rect().size.y, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		await tween.finished
 		loading_layer.visible = false
+	if _should_auto_show_calibration():
+		_open_calibration_view()
 
 
 func _start_tennis(settings: Dictionary) -> void:
@@ -249,6 +273,9 @@ func _clear_active_game() -> void:
 
 
 func _on_connection_changed(status: String) -> void:
+	_last_connection_status = status
+	if _calibration_view != null:
+		_calibration_view.set_connection_status(status)
 	if _active_game != null and _active_game.has_method("handle_pose_connection_status"):
 		_active_game.handle_pose_connection_status(status)
 	else:
@@ -260,13 +287,73 @@ func _on_game_status_changed(status: String) -> void:
 
 
 func _on_debug_pose_received(event: Dictionary) -> void:
+	if _calibration_view != null:
+		_calibration_view.handle_debug_pose_event(event)
 	if _active_game != null and _active_game.has_method("handle_debug_pose_event"):
 		_active_game.handle_debug_pose_event(event)
 
 
 func _on_gesture_received(event: Dictionary) -> void:
+	if _calibration_view != null:
+		_calibration_view.handle_gesture_event(event)
 	if _active_game != null and _active_game.has_method("handle_gesture_event"):
 		_active_game.handle_gesture_event(event)
+
+
+func _build_calibration_view() -> void:
+	_calibration_view = CalibrationDebugViewScene.new()
+	_calibration_view.name = "CalibrationDebugView"
+	add_child(_calibration_view)
+	_calibration_view.configure(_player_count, game_config.settings)
+	_calibration_view.set_connection_status(_last_connection_status)
+	_calibration_view.launch_requested.connect(_on_calibration_launch_requested)
+	_calibration_view.closed.connect(_on_calibration_closed)
+	_calibration_view.player_count_requested.connect(_on_calibration_player_count_requested)
+
+
+func _open_manual_calibration_view() -> void:
+	_open_calibration_view()
+
+
+func _open_calibration_view() -> void:
+	if _calibration_view == null:
+		return
+	_calibration_view.configure(_player_count, game_config.settings)
+	_calibration_view.set_connection_status(_last_connection_status)
+	_calibration_view.visible = true
+
+
+func _on_calibration_closed() -> void:
+	if _calibration_view != null:
+		_calibration_view.visible = false
+
+
+func _on_calibration_launch_requested() -> void:
+	_calibration_completed = true
+	if _calibration_view != null:
+		_calibration_view.visible = false
+	_launch_game_now()
+
+
+func _on_calibration_player_count_requested(players: int) -> void:
+	if players == 1:
+		_select_single_player()
+	else:
+		_select_two_player()
+
+
+func _should_auto_show_calibration() -> bool:
+	if _calibration_completed:
+		return false
+	var camera: Dictionary = game_config.settings.get("camera", {})
+	return bool(camera.get("stream_debug_pose_to_godot", false))
+
+
+func _should_gate_launch_for_calibration() -> bool:
+	if _calibration_completed:
+		return false
+	var camera: Dictionary = game_config.settings.get("camera", {})
+	return bool(camera.get("stream_debug_pose_to_godot", false))
 
 
 func _frame_preview_cameras() -> void:

@@ -54,7 +54,9 @@ Open the Godot project:
 scripts/run_godot.sh
 ```
 
-The app opens to a procedural low-poly mode selector. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
+The app opens to a procedural low-poly mode selector. When `camera.stream_debug_pose_to_godot` is enabled, the Camera Setup view appears after loading so you can check framing before gameplay. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
+
+The Camera Setup view can also be opened from the mode selector. It shows the latest `debug_pose` frame per player, camera/player assignment selectors, pose landmarks when available, normalized center and height, confidence/visibility, and readiness checks for centered body, enough visible landmarks, right hand visibility, and stance bounds. Enable the bypass checkbox for keyboard-only or simulated pose-server testing.
 
 Capture a preview screenshot without opening the Godot editor:
 
@@ -78,4 +80,4 @@ godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit
 - `A` / `D`: aim left or right before serving or swinging.
 - `scripts/run_pose_server.sh`: simulated gesture playtest path for no-webcam testing.
 
-The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app.
+The HUD shows the last gesture, pose FPS, timing feedback, ball position, score, and the reason a swing was accepted or missed. For webcam testing, run `.conda-env/bin/python -m pose_server.main`; if macOS blocks camera access, grant permission to the terminal app used to launch the server and restart that app. For an interactive camera prompt, run `.conda-env/bin/python -m pose_server.main --select-camera`.

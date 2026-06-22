@@ -68,9 +68,34 @@ Volleyball `spike` and `block` remain pose/server-only placeholders until the vo
 
 The preview is meant to verify camera ownership and readability. It is not final couch co-op UI.
 
+## Camera Setup State
+
+`CalibrationDebugView.gd` is the Godot-side camera setup and debug pose view. It is shown automatically after loading when `camera.stream_debug_pose_to_godot` is enabled, and it can be opened manually from the mode selector. It supports one-player and two-player selection, shows the selected P1/P2 camera mapping, and keeps a live pose panel for each player.
+
+The view accepts sparse current debug events and richer future telemetry:
+
+```json
+{
+  "type": "debug_pose",
+  "player_id": 1,
+  "camera_id": "0",
+  "fps": 28.7,
+  "right_wrist": {"x": 0.54, "y": 0.45, "z": -0.1, "visibility": 0.9},
+  "landmarks": {
+    "right_shoulder": {"x": 0.50, "y": 0.35, "visibility": 0.96}
+  },
+  "angles": {"right_elbow": 142.0}
+}
+```
+
+Missing `player_id` still defaults to player 1. Missing `camera_id` displays as `auto`. Readiness checks are intentionally conservative: player centered, enough body visible, right hand visible, and stance/body-height bounds. The bypass checkbox allows keyboard and simulated testing without full-body webcam telemetry.
+
+The camera assignment controls do not yet send commands to Python. They are a Godot-side view of the selected mapping plus observed camera IDs. Real assignment requires the Python server to emit stable `camera_id` and `player_id` values for each pose stream, or to expose a command channel for reassignment. For current webcam testing, choose the camera before startup with `.conda-env/bin/python -m pose_server.main --select-camera`.
+
 ## Remaining Gaps
 
 - Tennis still scores as player 1 versus AI; player 2 input is tagged and visible but does not own separate gameplay rules.
 - Volleyball still has placeholder state transitions and markers rather than full ball physics, rotations, or 2v2 rules.
 - Webcam capture currently emits player 1 events unless a future multi-camera or multi-person tracker assigns player IDs.
-- No player-specific HUD panels, calibration profiles, or per-player camera follow behavior exist yet.
+- Camera Setup has player-specific debug panels, but no persisted calibration profiles or backend reassignment command yet.
+- No per-player gameplay HUD panels or per-player camera follow behavior exist yet.

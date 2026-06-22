@@ -18,7 +18,28 @@ In a second terminal, launch Godot:
 scripts/run_godot.sh
 ```
 
-The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch.
+The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector. If `camera.stream_debug_pose_to_godot` is enabled in `config/game_settings.json`, Camera Setup opens after the loading screen and before gameplay. You can also open it from the mode selector with the Camera Setup button.
+
+Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, then press Launch. If Camera Setup has not been completed yet, Launch opens that view first.
+
+## Camera Setup And Debug Pose View
+
+Camera Setup consumes the same WebSocket stream as gameplay. It keeps forwarding `gesture` and `debug_pose` events to active tennis/volleyball code, so leaving the view open for inspection does not change the event contract.
+
+The right side shows one debug panel per player:
+
+- landmark dots and limb lines when `landmarks` are available
+- dominant/right wrist, elbow, shoulder points from the current debug event shape
+- player center crosshair and acceptable framing bounds
+- camera id, pose FPS, confidence, normalized center, normalized body height, key positions, and angles when the Python server sends them
+
+Readiness turns ready only when the active player is centered, enough body landmarks are visible, the right hand is visible, and body height is within basic stance bounds. Current Python debug events only include right arm points, so body visibility and stance may wait until richer telemetry lands. Use "Bypass for keyboard or simulated input" when testing without a full webcam pose frame.
+
+The Camera Assignment selectors show `auto` plus any `camera_id` values seen in `debug_pose` events. This is currently a Godot-side selected mapping for debugging and verification. Backend-controlled assignment still depends on the Python pose server emitting stable `player_id`/`camera_id` pairs or adding a command/control channel; until then, select the physical camera before startup with:
+
+```sh
+.conda-env/bin/python -m pose_server.main --select-camera
+```
 
 Keyboard controls work in the launched tennis prototype without webcam input:
 
@@ -37,6 +58,7 @@ The tennis HUD reports whether each swing was early, late, ignored for low confi
 - If simulated swings miss repeatedly, reset the scene and leave the keyboard untouched for one full simulated cycle; the sequence is timed for the default AI return.
 - If webcam mode cannot open the camera, grant camera permission to the terminal app used to start `.conda-env/bin/python -m pose_server.main`, then restart that app.
 - If keyboard input works but webcam gestures do not, confirm the HUD pose FPS is nonzero and the last gesture changes to `serve`, `forehand`, or `backhand`.
+- If Camera Setup never becomes ready, confirm the debug panel is receiving landmarks. The bypass checkbox is expected for simulated input and for older debug events that do not include full-body landmarks.
 
 ## Direct Commands
 

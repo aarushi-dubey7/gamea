@@ -3,19 +3,21 @@ extends Node3D
 signal status_changed(status: String)
 
 const TennisBallScene := preload("res://scripts/Tennis/TennisBall.gd")
+const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
+const KENNEY_TENNIS_BALL := preload("res://assets/kenney/sports_pack/ball_tennis1.png")
 
 const COURT_LENGTH := 18.0
 const COURT_WIDTH := 8.0
 const NET_Z := 0.0
 const PLAYER_Z := 7.0
 const AI_Z := -7.0
-const COLOR_COURT := Color(0.08, 0.44, 0.26)
-const COLOR_SERVICE_BOX := Color(0.11, 0.56, 0.34)
-const COLOR_OUTER_FLOOR := Color(0.18, 0.42, 0.58)
+const COLOR_COURT := Color(0.06, 0.47, 0.32)
+const COLOR_SERVICE_BOX := Color(0.1, 0.6, 0.4)
+const COLOR_OUTER_FLOOR := Color(0.17, 0.5, 0.68)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
-const COLOR_NET := Color(0.09, 0.1, 0.12, 0.78)
-const COLOR_PLAYER := Color(0.18, 0.48, 1.0)
-const COLOR_AI := Color(1.0, 0.22, 0.16)
+const COLOR_NET := Color(0.07, 0.08, 0.1, 0.46)
+const COLOR_PLAYER := Color(0.12, 0.47, 0.95)
+const COLOR_AI := Color(0.95, 0.24, 0.16)
 const COLOR_SKIN := Color(1.0, 0.78, 0.5)
 const COLOR_RACKET := Color(0.12, 0.12, 0.14)
 const COLOR_BALL := Color(0.92, 1.0, 0.08)
@@ -186,6 +188,9 @@ func _build_court() -> void:
 	_add_box("PlayerServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, 4.5), COLOR_LINE, false)
 	_add_box("AIServiceLine", Vector3(COURT_WIDTH, 0.03, 0.08), Vector3(0, 0.14, -4.5), COLOR_LINE, false)
 	_add_box("Net", Vector3(COURT_WIDTH + 0.35, 0.7, 0.08), Vector3(0, 0.48, NET_Z), COLOR_NET)
+	_add_box("NetTopTape", Vector3(COURT_WIDTH + 0.45, 0.08, 0.11), Vector3(0, 0.86, NET_Z), COLOR_LINE, false)
+	for x in [-3.2, -2.4, -1.6, -0.8, 0.0, 0.8, 1.6, 2.4, 3.2]:
+		_add_box("NetCord%s" % str(x), Vector3(0.025, 0.64, 0.09), Vector3(x, 0.5, NET_Z), Color(0.94, 0.96, 0.9, 0.58), false)
 	_add_box("LeftNetPost", Vector3(0.14, 1.0, 0.14), Vector3(-COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
 	_add_box("RightNetPost", Vector3(0.14, 1.0, 0.14), Vector3(COURT_WIDTH * 0.52, 0.52, NET_Z), COLOR_RACKET)
 	_add_avatar("Player", Vector3(0, 0, PLAYER_Z + 1.0), COLOR_PLAYER, -1.0)
@@ -219,7 +224,7 @@ func _build_ball() -> void:
 	sphere.radial_segments = 10
 	sphere.rings = 5
 	_ball.mesh = sphere
-	_ball.material_override = _material(COLOR_BALL)
+	_ball.material_override = _textured_material(COLOR_BALL, KENNEY_TENNIS_BALL)
 	_ball_body.add_child(_ball)
 	add_child(_ball_body)
 
@@ -256,17 +261,10 @@ func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color,
 
 
 func _add_avatar(node_name: String, position: Vector3, color: Color, facing: float) -> void:
-	var avatar := Node3D.new()
-	avatar.name = node_name
+	var accent := Color(0.06, 0.15, 0.35) if node_name == "Player" else Color(0.42, 0.06, 0.04)
+	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(node_name, color, accent, facing, "tennis")
 	avatar.position = position
 	add_child(avatar)
-
-	avatar.add_child(_mesh("Body", _cylinder_mesh(0.32, 1.15, 6), Vector3(0, 0.78, 0), _material(color)))
-	avatar.add_child(_mesh("Head", _sphere_mesh(0.23, 8, 4), Vector3(0, 1.5, 0), _material(COLOR_SKIN)))
-	avatar.add_child(_mesh("LeftArm", _box_mesh(Vector3(0.16, 0.72, 0.16)), Vector3(-0.42, 0.92, 0), _material(COLOR_SKIN)))
-	avatar.add_child(_mesh("RightArm", _box_mesh(Vector3(0.16, 0.72, 0.16)), Vector3(0.42, 0.92, 0), _material(COLOR_SKIN)))
-	avatar.add_child(_mesh("RacketHandle", _box_mesh(Vector3(0.08, 0.55, 0.08)), Vector3(0.64, 0.72, facing * 0.18), _material(COLOR_RACKET)))
-	avatar.add_child(_mesh("RacketFace", _cylinder_mesh(0.24, 0.05, 8), Vector3(0.7, 1.08, facing * 0.28), _material(COLOR_LINE)))
 
 
 func _mesh(node_name: String, mesh: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
@@ -314,6 +312,12 @@ func _material(color: Color) -> StandardMaterial3D:
 	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if color.a < 1.0:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
+
+
+func _textured_material(color: Color, texture: Texture2D) -> StandardMaterial3D:
+	var material := _material(color)
+	material.albedo_texture = texture
 	return material
 
 

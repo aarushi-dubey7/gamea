@@ -1,10 +1,14 @@
-[gd_scene load_steps=6 format=3 uid="uid://motion_sports_main"]
+[gd_scene load_steps=10 format=3 uid="uid://motion_sports_main"]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/PoseClient.gd" id="2_pose"]
 [ext_resource type="Script" path="res://scripts/TennisGame.gd" id="3_tennis"]
 [ext_resource type="Script" path="res://scripts/Shared/GameConfig.gd" id="4_config"]
 [ext_resource type="Script" path="res://scripts/Shared/SplitScreenManager.gd" id="5_split"]
+[ext_resource type="Texture2D" path="res://assets/kenney/sports_pack/ball_tennis1.png" id="6_tennis_ball"]
+[ext_resource type="Texture2D" path="res://assets/kenney/sports_pack/racket_metal.png" id="7_racket"]
+[ext_resource type="Texture2D" path="res://assets/kenney/sports_pack/flag_green.png" id="8_flag"]
+[ext_resource type="Texture2D" path="res://assets/kenney/sports_pack/flag_checkered.png" id="9_checkered"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -36,7 +40,34 @@ light_energy = 2.0
 
 [node name="StatusLabel" type="Label" parent="HUD"]
 offset_left = 18.0
-offset_top = 16.0
+offset_top = 58.0
 offset_right = 780.0
-offset_bottom = 96.0
+offset_bottom = 138.0
 text = "Motion Sports"
+
+[node name="SportIconRow" type="HBoxContainer" parent="HUD"]
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 210.0
+offset_bottom = 48.0
+theme_override_constants/separation = 10
+
+[node name="TennisBallIcon" type="TextureRect" parent="HUD/SportIconRow"]
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("6_tennis_ball")
+stretch_mode = 5
+
+[node name="RacketIcon" type="TextureRect" parent="HUD/SportIconRow"]
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("7_racket")
+stretch_mode = 5
+
+[node name="ReadyFlagIcon" type="TextureRect" parent="HUD/SportIconRow"]
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("8_flag")
+stretch_mode = 5
+
+[node name="MatchFlagIcon" type="TextureRect" parent="HUD/SportIconRow"]
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("9_checkered")
+stretch_mode = 5

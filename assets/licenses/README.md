@@ -2,6 +2,12 @@
 
 Record every non-generated asset here before committing it.
 
+Current records:
+
+- `kenney-sports-pack.md`
+- `quaternius-universal-base-characters.md`
+- `quaternius-universal-animation-library.md`
+
 Use this format:
 
 ```text
@@ -12,4 +18,3 @@ License:
 Downloaded:
 Notes:
 ```
-

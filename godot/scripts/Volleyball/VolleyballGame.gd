@@ -1,6 +1,9 @@
 extends Node3D
 class_name VolleyballGame
 
+const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
+const KENNEY_VOLLEYBALL := preload("res://assets/kenney/sports_pack/ball_volley1.png")
+
 signal status_changed(status: String)
 
 enum State {
@@ -142,13 +145,17 @@ func _record_team_touch(team_id: String, gesture: String) -> void:
 
 
 func _build_court() -> void:
-	_add_box("SandCourt", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3.ZERO, Color(0.78, 0.62, 0.36))
+	_add_box("BeachOuter", Vector3(COURT_WIDTH + 5.0, 0.05, COURT_LENGTH + 5.0), Vector3(0, -0.025, 0), Color(0.84, 0.7, 0.42))
+	_add_box("SandCourt", Vector3(COURT_WIDTH, 0.08, COURT_LENGTH), Vector3.ZERO, Color(0.9, 0.76, 0.46))
 	_add_box("BoundaryNorth", Vector3(COURT_WIDTH, 0.04, 0.08), Vector3(0, 0.09, -COURT_LENGTH * 0.5), Color.WHITE)
 	_add_box("BoundarySouth", Vector3(COURT_WIDTH, 0.04, 0.08), Vector3(0, 0.09, COURT_LENGTH * 0.5), Color.WHITE)
 	_add_box("BoundaryWest", Vector3(0.08, 0.04, COURT_LENGTH), Vector3(-COURT_WIDTH * 0.5, 0.1, 0), Color.WHITE)
 	_add_box("BoundaryEast", Vector3(0.08, 0.04, COURT_LENGTH), Vector3(COURT_WIDTH * 0.5, 0.1, 0), Color.WHITE)
 	_add_box("CenterLine", Vector3(COURT_WIDTH, 0.035, 0.06), Vector3(0, 0.12, NET_Z), Color(0.92, 0.92, 0.92))
-	_add_box("Net", Vector3(COURT_WIDTH + 0.5, NET_HEIGHT, 0.08), Vector3(0, NET_HEIGHT * 0.5, NET_Z), Color(0.08, 0.1, 0.14, 0.72))
+	_add_box("Net", Vector3(COURT_WIDTH + 0.5, NET_HEIGHT, 0.08), Vector3(0, NET_HEIGHT * 0.5, NET_Z), Color(0.08, 0.1, 0.14, 0.42))
+	_add_box("NetTopTape", Vector3(COURT_WIDTH + 0.65, 0.1, 0.12), Vector3(0, NET_HEIGHT + 0.02, NET_Z), Color(0.96, 0.96, 0.9))
+	for x in [-3.2, -2.4, -1.6, -0.8, 0.0, 0.8, 1.6, 2.4, 3.2]:
+		_add_box("NetCord%s" % str(x), Vector3(0.025, NET_HEIGHT - 0.16, 0.09), Vector3(x, NET_HEIGHT * 0.5, NET_Z), Color(0.96, 0.96, 0.9, 0.55))
 	_add_box("LeftPost", Vector3(0.12, NET_HEIGHT + 0.4, 0.12), Vector3(-COURT_WIDTH * 0.5 - 0.28, (NET_HEIGHT + 0.4) * 0.5, NET_Z), Color(0.16, 0.16, 0.18))
 	_add_box("RightPost", Vector3(0.12, NET_HEIGHT + 0.4, 0.12), Vector3(COURT_WIDTH * 0.5 + 0.28, (NET_HEIGHT + 0.4) * 0.5, NET_Z), Color(0.16, 0.16, 0.18))
 	_add_players()
@@ -163,7 +170,12 @@ func _add_players() -> void:
 
 
 func _add_avatar(slot: Dictionary, color: Color) -> void:
-	_add_box(str(slot.get("id", "player")), Vector3(0.7, 1.35, 0.7), slot.get("spawn", Vector3.ZERO), color)
+	var slot_id := str(slot.get("id", "player"))
+	var accent := Color(0.04, 0.18, 0.36) if color.b > color.r else Color(0.45, 0.08, 0.04)
+	var facing := -1.0 if slot.get("spawn", Vector3.ZERO).z > 0.0 else 1.0
+	var avatar: Node3D = PrimitiveAvatarFactory.create_avatar(slot_id, color, accent, facing, "volleyball")
+	avatar.position = slot.get("spawn", Vector3.ZERO) - Vector3(0, 0.7, 0)
+	add_child(avatar)
 
 
 func _add_ball_marker() -> void:
@@ -174,7 +186,7 @@ func _add_ball_marker() -> void:
 	sphere.height = 0.48
 	ball.mesh = sphere
 	ball.position = Vector3(0.0, 1.2, 4.0)
-	ball.material_override = _material(Color(0.95, 0.92, 0.78))
+	ball.material_override = _textured_material(Color(0.95, 0.92, 0.78), KENNEY_VOLLEYBALL)
 	add_child(ball)
 
 
@@ -256,6 +268,14 @@ func _opposing_team(team_id: String) -> String:
 func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	material.roughness = 0.85
+	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if color.a < 1.0:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
+
+
+func _textured_material(color: Color, texture: Texture2D) -> StandardMaterial3D:
+	var material := _material(color)
+	material.albedo_texture = texture
 	return material

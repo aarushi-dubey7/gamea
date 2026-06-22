@@ -47,6 +47,18 @@ Start the simulated pose server:
 scripts/run_pose_server.sh
 ```
 
+Check webcam permission, camera capture, and MediaPipe pose processing:
+
+```sh
+scripts/test_camera_pose.sh 0
+```
+
+Start the webcam pose server directly:
+
+```sh
+.conda-env/bin/python -m pose_server.main --source camera --camera-index 0
+```
+
 Open the Godot project:
 
 ```sh

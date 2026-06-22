@@ -268,6 +268,8 @@ def test_phone_page_routes_players() -> None:
     assert "DeviceOrientationEvent" in html
     assert "Welcome, Player 1" in html
     assert 'id="welcomeScreen"' in html
+    assert "url('/assets/controller-poster.jpeg')" in html
+    assert "Play like a pro" in html
     assert 'id="sportScreen" class="screen hidden"' in html
     assert 'id="motionScreen" class="screen motion-screen hidden"' in html
     assert "Choose Sport" in html
@@ -286,13 +288,17 @@ def test_phone_page_routes_players() -> None:
     assert "accel_strength" in html
     assert "rotation_speed" in html
     assert "motion_x" in html
-    assert "sportTennis" in html
     assert 'id="fallbackPanel" class="hidden"' in html
     assert 'id="backupButtons" class="buttons hidden"' in html
+    assert 'id="setupButtons"' in html
     assert "beginMotionSetup" in html
     assert "sendFallbackMove" in html
-    assert 'data-move="left"' in html
+    assert 'id="moveToggle" type="range"' in html
+    assert 'data-move=' not in html
+    assert "sportTennis" not in html
+    assert "sportVolley" not in html
     assert 'id="retryMotion" class="top-left secondary hidden"' in html
+    assert 'id="fullscreenFloat" class="top-left secondary hidden"' in html
     assert "showFallbackControls(true)" in html
     assert "showFallbackControls(false)" in html
     assert "<strong>Beta</strong>" not in html

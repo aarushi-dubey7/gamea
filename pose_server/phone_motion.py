@@ -3,11 +3,13 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import socket
 import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from time import monotonic
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -15,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 from .events import GestureEvent, status_event
 
 EventFactory = Callable[[], Awaitable[dict[str, Any]]]
+POSTER_IMAGE_PATH = Path(os.environ.get("MOTION_SPORTS_POSTER_PATH", "/Users/family/Downloads/Wii Poster.jpeg"))
 
 
 def local_network_host() -> str:
@@ -230,6 +233,9 @@ class PhonePageServer:
                 if parsed.path == "/health":
                     self._send_text("ok", "text/plain")
                     return
+                if parsed.path == "/assets/controller-poster.jpeg" and POSTER_IMAGE_PATH.exists():
+                    self._send_bytes(POSTER_IMAGE_PATH.read_bytes(), "image/jpeg")
+                    return
                 qr_player_id = player_from_qr_path(parsed.path)
                 if qr_player_id is not None:
                     pairing_url = f"http://{pairing_host}:{phone_port}/p{qr_player_id}"
@@ -272,7 +278,7 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <style>
 * {{ box-sizing: border-box; }}
 body {{ margin: 0; font-family: system-ui, sans-serif; background: #0d1711; color: #f6f8ef; touch-action: manipulation; overscroll-behavior: none; }}
-main {{ min-height: 100vh; position: relative; overflow: hidden; background: radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), #0d1711; }}
+main {{ min-height: 100vh; position: relative; overflow: hidden; background: #0d1711; }}
 h1 {{ margin: 0; font-size: clamp(32px, 7vw, 70px); line-height: .95; letter-spacing: 0; }}
 h2 {{ margin: 0; font-size: clamp(28px, 5vw, 54px); letter-spacing: 0; }}
 button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-weight: 800; min-height: 56px; }}
@@ -280,10 +286,11 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 .secondary {{ background: #9fd7ff; color: #101820; }}
 .ghost {{ background: rgba(244,247,238,.08); color: #f6f8ef; border: 1px solid rgba(244,247,238,.25); }}
 .screen {{ min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px; align-items: stretch; }}
-.hero-ball-side {{ display: grid; place-items: center; min-height: calc(100vh - 36px); }}
-.tennis-ball {{ width: min(54vw, 360px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 28% 24%, #f7ff8c 0 16%, #d6ff21 36%, #9fcb11 100%); box-shadow: 0 28px 70px rgba(0,0,0,.42); position: relative; }}
-.tennis-ball::before, .tennis-ball::after {{ content: ""; position: absolute; inset: 8%; border: 7px solid rgba(240,245,190,.78); border-left-color: transparent; border-right-color: transparent; border-radius: 50%; transform: rotate(-32deg); }}
-.tennis-ball::after {{ transform: rotate(148deg); }}
+.poster-screen {{ background: linear-gradient(135deg, rgba(13,23,17,.18), rgba(13,23,17,.24)), url('/assets/controller-poster.jpeg'), radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), #0d1711; background-size: cover; background-position: center; padding: 0; }}
+.poster-actions {{ position: absolute; left: 32px; right: 32px; bottom: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; z-index: 2; }}
+.poster-welcome {{ position: absolute; right: 7vw; top: 13vh; z-index: 2; text-align: right; text-shadow: 0 2px 16px rgba(0,0,0,.35); }}
+.poster-welcome p {{ margin: 8px 0 0; font-size: clamp(18px, 3vw, 30px); }}
+.poster-shade {{ position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.06), rgba(0,0,0,.18)); pointer-events: none; }}
 .welcome-copy, .sport-copy, .motion-copy {{ display: grid; align-content: center; gap: 16px; min-height: calc(100vh - 36px); }}
 .actions {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }}
 .actions .primary {{ justify-self: stretch; }}
@@ -300,9 +307,10 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 .toggle button {{ background: #101820; color: #b9c8d0; border: 1px solid #38586a; }}
 .toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
 .fallback-left {{ display: grid; gap: 12px; align-content: stretch; }}
-.move-pad {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }}
-.move-pad button {{ min-height: 64px; background: #182a32; color: #f6f8ef; }}
-.move-pad .spacer {{ min-height: 64px; }}
+.move-toggle {{ display: grid; gap: 12px; align-content: center; min-height: calc(100vh - 96px); padding: 18px; border: 1px solid #38586a; border-radius: 8px; background: rgba(13,21,27,.88); }}
+.move-toggle input {{ width: 100%; accent-color: #c8f56f; }}
+.move-toggle label {{ color: #f6f8ef; font-size: 18px; font-weight: 800; }}
+.move-value {{ color: #b9c8d0; font-size: 14px; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; align-content: stretch; }}
 .buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); }}
 .hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
@@ -322,20 +330,21 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
 <body>
 <main>
 <button id="retryMotion" class="top-left secondary hidden" type="button">Retry Motion</button>
-<section id="welcomeScreen" class="screen">
-  <div class="hero-ball-side"><div class="tennis-ball" aria-hidden="true"></div></div>
-  <div class="welcome-copy">
+<button id="fullscreenFloat" class="top-left secondary hidden" style="left: 122px;" type="button">Full Screen</button>
+<section id="welcomeScreen" class="screen poster-screen">
+  <div class="poster-shade"></div>
+  <div class="poster-welcome">
     <h1>Welcome, Player {player_id}</h1>
-    <p id="status">Use your phone like a motion controller.</p>
-    <div id="guideText" class="guide-text">Hold your phone like a racket. Turn to landscape, choose a sport, then allow motion access. If sensors are blocked, backup controls will appear.</div>
-    <div class="actions">
-      <button id="guide" class="ghost" type="button">Guide</button>
-      <button id="continue" class="primary" type="button">Continue</button>
-    </div>
+    <p id="status">Play like a pro</p>
+  </div>
+  <div id="guideText" class="guide-text poster-welcome" style="top: auto; bottom: 104px;">Turn to landscape, choose a sport, then allow motion access. Backup controls appear only if sensors fail.</div>
+  <div class="poster-actions">
+    <button id="guide" class="ghost" type="button">Guide</button>
+    <button id="continue" class="primary" type="button">Continue</button>
   </div>
 </section>
 <section id="sportScreen" class="screen hidden">
-  <div class="hero-ball-side"><div class="tennis-ball" aria-hidden="true"></div></div>
+  <div class="poster-screen" aria-hidden="true"></div>
   <div class="sport-copy">
     <h2>Choose Sport</h2>
     <div class="sport-grid">
@@ -348,20 +357,16 @@ button {{ border: 0; border-radius: 8px; padding: 14px; font-size: 18px; font-we
   <div id="motionSetup" class="setup-panel">
     <h2 id="motionTitle">Motion Ready</h2>
     <p id="motionHelp">Allow motion access, calibrate, and swing the phone.</p>
-    <div class="setup-buttons">
+    <div id="setupButtons" class="setup-buttons">
       <button id="permission" class="primary" type="button">Enable Motion</button>
       <button id="fullscreen" class="secondary" type="button">Full Screen</button>
       <button id="calibrate" class="secondary" type="button">Calibrate</button>
     </div>
     <section id="fallbackPanel" class="hidden">
-      <div class="toggle" aria-label="Sport mode">
-        <button id="sportTennis" class="active" type="button">Tennis</button>
-        <button id="sportVolley" type="button">Volley</button>
-      </div>
-      <div class="move-pad" aria-label="Move character">
-        <span class="spacer"></span><button type="button" data-move="up">Up</button><span class="spacer"></span>
-        <button type="button" data-move="left">Left</button><button type="button" data-move="center">Center</button><button type="button" data-move="right">Right</button>
-        <span class="spacer"></span><button type="button" data-move="down">Down</button><span class="spacer"></span>
+      <div class="move-toggle" aria-label="Move character">
+        <label for="moveToggle">Move Character</label>
+        <input id="moveToggle" type="range" min="-1" max="1" step="0.05" value="0">
+        <div id="moveValue" class="move-value">Center</div>
       </div>
     </section>
   </div>
@@ -566,6 +571,12 @@ document.getElementById("calibrate").addEventListener("click", () => {{
   document.getElementById("status").textContent = "Calibrated";
 }});
 document.getElementById("fullscreen").addEventListener("click", async () => {{
+  await toggleFullscreen();
+}});
+document.getElementById("fullscreenFloat").addEventListener("click", async () => {{
+  await toggleFullscreen();
+}});
+async function toggleFullscreen() {{
   try {{
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {{
       await document.documentElement.requestFullscreen();
@@ -580,7 +591,7 @@ document.getElementById("fullscreen").addEventListener("click", async () => {{
   }} catch (error) {{
     document.getElementById("status").textContent = "Full screen is not available in this browser.";
   }}
-}});
+}}
 document.getElementById("continue").addEventListener("click", () => showScreen("sport"));
 document.getElementById("guide").addEventListener("click", () => {{
   document.getElementById("guideText").classList.toggle("visible");
@@ -680,27 +691,21 @@ document.querySelectorAll("[data-gesture]").forEach(button => {{
     sendGesture(gesture, sport);
   }});
 }});
-document.querySelectorAll("[data-move]").forEach(button => {{
-  button.addEventListener("click", () => {{
-    const move = button.dataset.move;
-    if (move === "left") sendFallbackMove(-1, fallbackY);
-    if (move === "right") sendFallbackMove(1, fallbackY);
-    if (move === "up") sendFallbackMove(fallbackX, -1);
-    if (move === "down") sendFallbackMove(fallbackX, 1);
-    if (move === "center") sendFallbackMove(0, 0);
-  }});
+document.getElementById("moveToggle").addEventListener("input", event => {{
+  const x = Number(event.target.value);
+  document.getElementById("moveValue").textContent = x < -0.15 ? "Left" : (x > 0.15 ? "Right" : "Center");
+  sendFallbackMove(x, 0);
 }});
-document.getElementById("sportTennis").addEventListener("click", () => setSport("tennis"));
-document.getElementById("sportVolley").addEventListener("click", () => setSport("volleyball"));
 function setSport(sport) {{
   activeSport = sport;
-  document.getElementById("sportTennis").classList.toggle("active", sport === "tennis");
-  document.getElementById("sportVolley").classList.toggle("active", sport === "volleyball");
 }}
 function showFallbackControls(show) {{
   document.getElementById("fallbackPanel").classList.toggle("hidden", !show);
   document.getElementById("backupButtons").classList.toggle("hidden", !show);
   document.getElementById("motionPad").classList.toggle("hidden", show);
+  document.getElementById("setupButtons").classList.toggle("hidden", show);
+  document.getElementById("fullscreenFloat").classList.toggle("hidden", !show);
+  document.getElementById("motionSetup").classList.toggle("fallback-left", show);
 }}
 function showScreen(screen) {{
   document.getElementById("welcomeScreen").classList.toggle("hidden", screen !== "welcome");

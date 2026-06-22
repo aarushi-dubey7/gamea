@@ -2,20 +2,24 @@
 
 ## Scope
 
-Volleyball is planned as low-poly arcade 2v2. The first scaffold is intentionally small:
+Volleyball is planned as low-poly arcade 2v2. The current placeholder is a playable MVP loop:
 
 - primitive court, net, posts, four player markers, and ball marker
-- state outline for `serve_ready`, `rally`, `team_touch_1`, `team_touch_2`, `team_touch_3`, and `point_ended`
+- simple built-in Godot rigid-body ball with arcade trajectories
+- state flow for `serve_ready`, `rally`, `team_touch_1`, `team_touch_2`, `team_touch_3`, `point_ended`, and `match_ended`
 - 2v2 assignment data for one human plus AI teammate against two AI opponents
 - same-team two-human assignment for local cooperative volleyball
 - gesture entry points that consume the existing Python pose event dictionary
+- keyboard fallback controls for serve, bump, set, spike, block, and aim
+- placeholder AI teammate/opponent responses, scoring, and automatic point reset
 
-Full volleyball physics, player movement, rotations, blocking collisions, and scoring rules are left for later gameplay work.
+Full player locomotion, rotations, real blocking collisions, tuned volleyball rules, and polished animation are left for later gameplay work.
 
 ## Godot Files
 
 - `godot/scripts/Volleyball/VolleyballGame.gd` owns the volleyball scaffold.
-- `godot/scenes/VolleyballPreview.tscn` opens the scaffold directly without changing the main tennis scene.
+- `godot/scenes/VolleyballPreview.tscn` opens the volleyball loop directly without changing the main tennis scene.
+- `godot/scripts/Main.gd` can instantiate volleyball when `sports.default` is set to `volleyball` in `config/game_settings.json`.
 
 `Main.tscn` still starts tennis by default. This keeps tennis stable while volleyball systems are built out.
 
@@ -66,6 +70,8 @@ serve_ready
 
 The scaffold tracks `active_team` and `team_touch_count`. A fourth touch awards the point to the opposing team.
 
+The placeholder also watches for ball crossing, out-of-bounds, and floor-down events. The serving team becomes the point winner, the next serve is prepared after a short reset, and the match ends at the configured `points_to_win`.
+
 ## Pose Event Reuse
 
 Volleyball reuses the same WebSocket event shape already consumed by `PoseClient.gd`:
@@ -101,11 +107,42 @@ Volleyball-specific gesture names planned for the Python server:
 
 The Python pose server should continue to emit only completed gameplay gestures and lower-rate debug pose events. Godot owns volleyball state validation, so it can ignore a valid `serve` when the volleyball state is not `serve_ready`.
 
+## Keyboard Playtest
+
+Open volleyball directly:
+
+```sh
+godot --path godot --scene res://scenes/VolleyballPreview.tscn
+```
+
+Player one:
+
+```text
+Space serve
+F bump
+S set
+E spike
+Q block
+A/D aim
+```
+
+Player two same-team fallback:
+
+```text
+Y serve
+U bump
+I set
+O spike
+P block
+J/L aim
+```
+
+To exercise volleyball through the app shell, set `sports.default` to `volleyball` in `config/game_settings.json` and run `scripts/run_godot.sh`. Keep `multiplayer.same_team_volleyball` true to show both local humans assigned to Team A when `multiplayer.two_player` is true.
+
 ## Next Gameplay Steps
 
-1. Add a sport selection flow that can instantiate tennis or volleyball without changing `Main.tscn` manually.
-2. Convert the volleyball ball marker into a simple physics body with arcade trajectories.
-3. Add broad intent zones for bump, set, spike, and block timing.
-4. Add AI teammate positioning and opponent returns using the team slot data.
-5. Add volleyball scoring and serve alternation.
-6. Add keyboard fallback actions for volleyball gestures for development and tests.
+1. Add a visible sport selection UI instead of editing config.
+2. Add broad intent zones for bump, set, spike, and block timing.
+3. Add player movement, rotations, and net-front block collision volumes.
+4. Tune AI target selection and difficulty.
+5. Add volleyball-specific pose classification in the Python server.

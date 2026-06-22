@@ -59,9 +59,18 @@ Capture a preview screenshot without opening the Godot editor:
 scripts/capture_godot_preview.sh
 ```
 
+Playtest volleyball directly:
+
+```sh
+godot --path godot --scene res://scenes/VolleyballPreview.tscn
+```
+
+Volleyball controls are `Space` serve, `F` bump, `S` set, `E` spike, `Q` block, and `A`/`D` aim for player one. Player two same-team fallback controls are `Y` serve, `U` bump, `I` set, `O` spike, `P` block, and `J`/`L` aim. To run volleyball through `Main.tscn`, set `sports.default` to `volleyball` in [config/game_settings.json](./config/game_settings.json); the default remains tennis.
+
 Run checks:
 
 ```sh
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
+godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit-after 1
 ```

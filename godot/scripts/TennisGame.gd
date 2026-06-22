@@ -11,11 +11,11 @@ const COURT_WIDTH := 8.0
 const NET_Z := 0.0
 const PLAYER_Z := 7.0
 const AI_Z := -7.0
-const COLOR_COURT := Color(0.08, 0.35, 0.61)
-const COLOR_SERVICE_BOX := Color(0.11, 0.42, 0.72)
-const COLOR_OUTER_FLOOR := Color(0.27, 0.66, 0.42)
-const COLOR_RUNOFF := Color(0.15, 0.74, 0.88)
-const COLOR_BACKDROP := Color(0.35, 0.52, 0.95)
+const COLOR_COURT := Color(0.02, 0.55, 0.94)
+const COLOR_SERVICE_BOX := Color(0.06, 0.67, 1.0)
+const COLOR_OUTER_FLOOR := Color(0.18, 0.76, 0.70)
+const COLOR_RUNOFF := Color(0.48, 0.82, 1.0)
+const COLOR_BACKDROP := Color(0.17, 0.42, 0.86)
 const COLOR_SKY_SHADOW := Color(0.05, 0.18, 0.24)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
 const COLOR_NET := Color(0.07, 0.08, 0.1, 0.58)
@@ -154,10 +154,12 @@ func handle_motion_event(event: Dictionary) -> void:
 	var beta := float(event.get("beta", 0.0))
 	var gamma := float(event.get("gamma", 0.0))
 	var direction: float = clamp(float(event.get("direction", gamma / 45.0)), -1.0, 1.0)
+	var accel_strength := float(event.get("accel_strength", 0.0))
+	var rotation_speed := float(event.get("rotation_speed", 0.0))
 	_set_aim(player_id, direction)
 	if player_id == 1:
 		_apply_phone_player_target(direction, beta)
-	_last_motion_summary = "P%d a %.0f b %.0f g %.0f" % [player_id, alpha, beta, gamma]
+	_last_motion_summary = "P%d a %.0f b %.0f g %.0f swing %.1f rot %.0f" % [player_id, alpha, beta, gamma, accel_strength, rotation_speed]
 	_emit_status(_last_feedback)
 
 

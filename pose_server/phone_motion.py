@@ -116,7 +116,8 @@ class MotionInputHub:
         alpha = float_value(payload.get("alpha", 0.0))
         beta = float_value(payload.get("beta", 0.0))
         gamma = float_value(payload.get("gamma", 0.0))
-        direction = clamp(float_value(payload.get("direction", gamma / 45.0)), -1.0, 1.0)
+        direction_source = payload.get("direction", payload.get("aim", gamma / 35.0))
+        direction = clamp(float_value(direction_source), -1.0, 1.0)
         state = self.players[player_id]
         state.status = "connected"
         state.alpha = alpha
@@ -133,6 +134,10 @@ class MotionInputHub:
             "direction": direction,
             "power": clamp(float_value(payload.get("power", 0.65)), 0.0, 1.0),
             "confidence": clamp(float_value(payload.get("confidence", 0.85)), 0.0, 1.0),
+            "accel_strength": max(0.0, float_value(payload.get("accel_strength", 0.0))),
+            "rotation_speed": max(0.0, float_value(payload.get("rotation_speed", 0.0))),
+            "tilt_x": float_value(payload.get("tilt_x", gamma)),
+            "tilt_y": float_value(payload.get("tilt_y", beta)),
             "source": "phone",
             "timestamp": monotonic(),
         }
@@ -152,7 +157,11 @@ class MotionInputHub:
                 power=float(motion_event["power"]),
                 direction=float(motion_event["direction"]),
                 confidence=float(motion_event["confidence"]),
-            ).to_dict() | {"source": "phone"}
+            ).to_dict() | {
+                "source": "phone",
+                "accel_strength": float(motion_event["accel_strength"]),
+                "rotation_speed": float(motion_event["rotation_speed"]),
+            }
         return {
             "type": "gesture",
             "sport": sport,
@@ -164,6 +173,8 @@ class MotionInputHub:
             "direction": float(motion_event["direction"]),
             "confidence": float(motion_event["confidence"]),
             "source": "phone",
+            "accel_strength": float(motion_event["accel_strength"]),
+            "rotation_speed": float(motion_event["rotation_speed"]),
             "timestamp": monotonic(),
         }
 
@@ -258,11 +269,10 @@ h1 {{ margin: 0; font-size: 34px; }}
 button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-weight: 700; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
 #permission {{ background: #c8f56f; color: #101820; }}
-#pad {{ position: relative; height: 180px; border-radius: 12px; background: #0d151b; border: 1px solid #38586a; overflow: hidden; touch-action: none; }}
-#pad::before {{ content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #38586a; }}
-#pad::after {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #38586a; }}
-#stick {{ position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; left: 50%; top: 50%; border-radius: 50%; background: #c8f56f; box-shadow: 0 8px 24px rgba(0,0,0,.35); }}
+#calibrate {{ background: #9fd7ff; color: #101820; }}
 .hint {{ margin: 8px 0 0; color: #b9c8d0; }}
+.meter {{ height: 12px; border-radius: 999px; background: #0d151b; overflow: hidden; border: 1px solid #38586a; }}
+.meter > span {{ display: block; height: 100%; width: 0%; background: #c8f56f; transition: width .08s linear; }}
 </style>
 </head>
 <body>
@@ -271,15 +281,16 @@ button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-we
 <section class="panel">
 <p id="status">Tap Enable Motion to connect.</p>
 <button id="permission">Enable Motion</button>
+<button id="calibrate" type="button">Calibrate</button>
+<p class="hint">Hold the phone like a racket, point the top forward, then calibrate.</p>
 </section>
 <section class="panel readout">
 <div>Alpha <span id="alpha">0</span></div>
 <div>Beta <span id="beta">0</span></div>
 <div>Gamma <span id="gamma">0</span></div>
-</section>
-<section class="panel">
-<div id="pad"><div id="stick"></div></div>
-<p class="hint">Drag the pad to move if motion sensors do not update.</p>
+<div>Aim <span id="aim">0</span></div>
+<div>Swing <span id="swing">0</span></div>
+<div class="meter"><span id="swingMeter"></span></div>
 </section>
 <section class="buttons">
 <button data-gesture="serve">Serve</button>
@@ -299,7 +310,23 @@ let lastSend = 0;
 let lastSwing = 0;
 let orientationSamples = 0;
 let sensorTimer = 0;
+let neutral = null;
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
+let gravity = {{x: 0, y: 0, z: 0}};
+let lastMotionSample = {{
+  aim: 0,
+  accelStrength: 0,
+  rotationSpeed: 0,
+  ax: 0,
+  ay: 0,
+  az: 0,
+  rot: {{alpha: 0, beta: 0, gamma: 0}}
+}};
+const SMOOTHING = 0.82;
+const STATE_SEND_MS = 55;
+const SWING_COOLDOWN_MS = 550;
+const ACCEL_SWING_THRESHOLD = 8.5;
+const ROTATION_SWING_THRESHOLD = 220;
 function connect() {{
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
   reconnectEnabled = true;
@@ -321,13 +348,26 @@ function send(payload) {{
   socket.send(JSON.stringify(Object.assign({{type: "phone_motion", player_id: playerId}}, latest, payload)));
 }}
 function updateReadout() {{
+  const relative = relativeOrientation();
   document.getElementById("alpha").textContent = latest.alpha.toFixed(1);
-  document.getElementById("beta").textContent = latest.beta.toFixed(1);
-  document.getElementById("gamma").textContent = latest.gamma.toFixed(1);
+  document.getElementById("beta").textContent = relative.beta.toFixed(1);
+  document.getElementById("gamma").textContent = relative.gamma.toFixed(1);
+  document.getElementById("aim").textContent = lastMotionSample.aim.toFixed(2);
+  document.getElementById("swing").textContent = lastMotionSample.accelStrength.toFixed(1);
+  document.getElementById("swingMeter").style.width = `${{Math.max(0, Math.min(100, lastMotionSample.accelStrength * 6))}}%`;
 }}
 function motionPayload(extra = {{}}) {{
+  const relative = relativeOrientation();
   return Object.assign({{
-    direction: Math.max(-1, Math.min(1, latest.gamma / 45)),
+    alpha: relative.alpha,
+    beta: relative.beta,
+    gamma: relative.gamma,
+    aim: lastMotionSample.aim,
+    direction: lastMotionSample.aim,
+    tilt_x: relative.gamma,
+    tilt_y: relative.beta,
+    accel_strength: lastMotionSample.accelStrength,
+    rotation_speed: lastMotionSample.rotationSpeed,
     power: 0.65,
     confidence: 0.8
   }}, extra);
@@ -335,80 +375,130 @@ function motionPayload(extra = {{}}) {{
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
   send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
 }}
+function relativeOrientation() {{
+  if (!neutral) return latest;
+  return {{
+    alpha: normalizeDegrees(latest.alpha - neutral.alpha),
+    beta: latest.beta - neutral.beta,
+    gamma: latest.gamma - neutral.gamma
+  }};
+}}
+function updateAimFromOrientation() {{
+  const relative = relativeOrientation();
+  lastMotionSample.aim = clamp(relative.gamma / 35, -1, 1);
+}}
 window.addEventListener("deviceorientation", event => {{
   orientationSamples += 1;
   latest = {{alpha: event.alpha || 0, beta: event.beta || 0, gamma: event.gamma || 0}};
+  updateAimFromOrientation();
   updateReadout();
   const now = Date.now();
-  if (now - lastSend > 60) {{
+  if (now - lastSend > STATE_SEND_MS) {{
     lastSend = now;
     send(motionPayload());
   }}
 }});
 window.addEventListener("devicemotion", event => {{
+  const raw = event.accelerationIncludingGravity || event.acceleration || {{}};
   const rr = event.rotationRate || {{}};
-  const maxRate = Math.max(Math.abs(rr.alpha || 0), Math.abs(rr.beta || 0), Math.abs(rr.gamma || 0));
+  gravity.x = SMOOTHING * gravity.x + (1 - SMOOTHING) * (raw.x || 0);
+  gravity.y = SMOOTHING * gravity.y + (1 - SMOOTHING) * (raw.y || 0);
+  gravity.z = SMOOTHING * gravity.z + (1 - SMOOTHING) * (raw.z || 0);
+  const ax = (raw.x || 0) - gravity.x;
+  const ay = (raw.y || 0) - gravity.y;
+  const az = (raw.z || 0) - gravity.z;
+  const accelStrength = Math.sqrt(ax * ax + ay * ay + az * az);
+  const rotationSpeed = Math.sqrt(
+    (rr.alpha || 0) ** 2 +
+    (rr.beta || 0) ** 2 +
+    (rr.gamma || 0) ** 2
+  );
+  lastMotionSample = {{
+    aim: lastMotionSample.aim,
+    accelStrength,
+    rotationSpeed,
+    ax,
+    ay,
+    az,
+    rot: {{alpha: rr.alpha || 0, beta: rr.beta || 0, gamma: rr.gamma || 0}}
+  }};
+  updateReadout();
   const now = Date.now();
-  if (maxRate > 180 && now - lastSwing > 650) {{
+  if ((accelStrength > ACCEL_SWING_THRESHOLD || rotationSpeed > ROTATION_SWING_THRESHOLD) && now - lastSwing > SWING_COOLDOWN_MS) {{
     lastSwing = now;
-    const gesture = latest.beta < -35 ? "serve" : (latest.gamma >= 0 ? "forehand" : "backhand");
-    sendGesture(gesture, "tennis", Math.max(0.45, Math.min(1, maxRate / 540)));
+    const classified = classifyTennisSwing(lastMotionSample);
+    send(motionPayload({{
+      gesture: classified.type,
+      sport: "tennis",
+      power: classified.power,
+      confidence: classified.confidence
+    }}));
   }}
 }});
 document.getElementById("permission").addEventListener("click", async () => {{
-  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
-    const result = await DeviceOrientationEvent.requestPermission();
-    if (result !== "granted") {{
-      motionDenied = true;
-      document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
-      connect();
-      return;
-    }}
+  connect();
+  try {{
+    await requestMotionPermission();
+  }} catch (error) {{
+    motionDenied = true;
+    document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
+    return;
   }}
+  neutral = {{...latest}};
+  gravity = {{x: 0, y: 0, z: 0}};
   motionDenied = false;
   document.getElementById("status").textContent = "Motion enabled, connecting...";
-  connect();
   clearTimeout(sensorTimer);
   sensorTimer = setTimeout(() => {{
     if (orientationSamples === 0) {{
-      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use the drag pad.";
+      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use gesture buttons.";
     }}
   }}, 1800);
 }});
+document.getElementById("calibrate").addEventListener("click", () => {{
+  neutral = {{...latest}};
+  gravity = {{x: 0, y: 0, z: 0}};
+  updateAimFromOrientation();
+  updateReadout();
+  send(motionPayload({{confidence: 0.9}}));
+  document.getElementById("status").textContent = "Calibrated";
+}});
+async function requestMotionPermission() {{
+  if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") {{
+    const result = await DeviceMotionEvent.requestPermission();
+    if (result !== "granted") throw new Error("Motion permission denied");
+  }}
+  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
+    const result = await DeviceOrientationEvent.requestPermission();
+    if (result !== "granted") throw new Error("Orientation permission denied");
+  }}
+}}
+function classifyTennisSwing(sample) {{
+  const power = clamp(sample.accelStrength / 18 + sample.rotationSpeed / 800, 0, 1);
+  const relative = relativeOrientation();
+  if (relative.beta < -38 && sample.ay < -2) {{
+    return {{type: "serve", power: Math.max(0.5, power), confidence: 0.75}};
+  }}
+  if (sample.rot.gamma > 80 || sample.ax > 4) {{
+    return {{type: "forehand", power, confidence: 0.85}};
+  }}
+  if (sample.rot.gamma < -80 || sample.ax < -4) {{
+    return {{type: "backhand", power, confidence: 0.85}};
+  }}
+  return {{type: relative.gamma >= 0 ? "forehand" : "backhand", power, confidence: 0.65}};
+}}
 document.querySelectorAll("[data-gesture]").forEach(button => {{
   button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
 }});
-const pad = document.getElementById("pad");
-const stick = document.getElementById("stick");
-function updatePad(clientX, clientY) {{
-  const rect = pad.getBoundingClientRect();
-  const x = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
-  const y = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
-  stick.style.left = `${{50 + x * 42}}%`;
-  stick.style.top = `${{50 + y * 42}}%`;
-  latest.gamma = x * 45;
-  latest.beta = y * 32 - 8;
-  updateReadout();
-  send(motionPayload({{direction: x, confidence: 0.9}}));
+function clamp(value, min, max) {{
+  return Math.max(min, Math.min(max, value));
 }}
-function resetPad() {{
-  stick.style.left = "50%";
-  stick.style.top = "50%";
-  latest.gamma = 0;
-  latest.beta = 0;
-  updateReadout();
-  send(motionPayload({{direction: 0, confidence: 0.75}}));
+function normalizeDegrees(value) {{
+  let result = value;
+  while (result > 180) result -= 360;
+  while (result < -180) result += 360;
+  return result;
 }}
-pad.addEventListener("pointerdown", event => {{
-  pad.setPointerCapture(event.pointerId);
-  connect();
-  updatePad(event.clientX, event.clientY);
-}});
-pad.addEventListener("pointermove", event => {{
-  if (event.buttons) updatePad(event.clientX, event.clientY);
-}});
-pad.addEventListener("pointerup", resetPad);
-pad.addEventListener("pointercancel", resetPad);
 </script>
 </body>
 </html>"""

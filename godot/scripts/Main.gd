@@ -398,13 +398,26 @@ func _frame_preview_cameras() -> void:
 
 
 func _build_shell_arena() -> void:
-	_add_box("ShellFloor", Vector3(16.0, 0.12, 16.0), Vector3(0, -0.08, 0), Color(0.14, 0.42, 0.44))
-	_add_box("TennisPodium", Vector3(4.2, 0.3, 5.0), Vector3(-3.8, 0.08, 0.2), Color(0.08, 0.46, 0.26))
+	_add_box("ShellFloor", Vector3(16.0, 0.12, 16.0), Vector3(0, -0.08, 0), Color(0.15, 0.74, 0.88))
+	_build_tennis_shell_court(Vector3(-3.8, 0.08, 0.2))
 	_add_box("VolleyPodium", Vector3(4.2, 0.3, 5.0), Vector3(3.8, 0.08, 0.2), Color(0.72, 0.56, 0.28))
 	_add_box("CenterRibbon", Vector3(0.18, 0.18, 5.7), Vector3(0, 0.2, 0.2), Color(0.95, 0.95, 0.86))
 	_add_ball(Vector3(-3.8, 0.75, 0.2), 0.42, Color(0.9, 1.0, 0.08))
 	_add_ball(Vector3(3.8, 0.75, 0.2), 0.48, Color(0.95, 0.92, 0.78))
 	_add_box("BackDrop", Vector3(15.0, 4.0, 0.18), Vector3(0, 2.0, -5.0), Color(0.2, 0.32, 0.62))
+
+
+func _build_tennis_shell_court(origin: Vector3) -> void:
+	_add_box("TennisApron", Vector3(4.8, 0.3, 5.6), origin, Color(0.27, 0.66, 0.42))
+	_add_box("TennisBlueCourt", Vector3(3.8, 0.08, 4.8), origin + Vector3(0, 0.18, 0), Color(0.08, 0.35, 0.61))
+	_add_box("TennisLeftLine", Vector3(0.04, 0.04, 4.8), origin + Vector3(-1.9, 0.24, 0), Color(0.94, 0.96, 0.9))
+	_add_box("TennisRightLine", Vector3(0.04, 0.04, 4.8), origin + Vector3(1.9, 0.24, 0), Color(0.94, 0.96, 0.9))
+	_add_box("TennisNearLine", Vector3(3.8, 0.04, 0.04), origin + Vector3(0, 0.24, 2.4), Color(0.94, 0.96, 0.9))
+	_add_box("TennisFarLine", Vector3(3.8, 0.04, 0.04), origin + Vector3(0, 0.24, -2.4), Color(0.94, 0.96, 0.9))
+	_add_box("TennisServiceNear", Vector3(3.2, 0.04, 0.04), origin + Vector3(0, 0.25, 1.05), Color(0.94, 0.96, 0.9))
+	_add_box("TennisServiceFar", Vector3(3.2, 0.04, 0.04), origin + Vector3(0, 0.25, -1.05), Color(0.94, 0.96, 0.9))
+	_add_box("TennisCenterLine", Vector3(0.04, 0.04, 2.1), origin + Vector3(0, 0.26, 0), Color(0.94, 0.96, 0.9))
+	_add_box("TennisNet", Vector3(4.1, 0.42, 0.05), origin + Vector3(0, 0.52, 0), Color(0.07, 0.08, 0.1, 0.65))
 
 
 func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color) -> void:

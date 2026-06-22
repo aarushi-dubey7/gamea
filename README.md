@@ -27,6 +27,7 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 - [Blockers And Open Questions](./docs/08-blockers-and-open-questions.md)
 - [Preview Instructions](./docs/09-preview.md)
 - [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
+- [QA Smoke Checklist](./docs/11-qa-smoke-checklist.md)
 
 ## Recommended First Implementation Target
 
@@ -47,6 +48,12 @@ Start the simulated pose server:
 scripts/run_pose_server.sh
 ```
 
+Start the webcam pose server instead:
+
+```sh
+scripts/run_pose_server.sh --webcam --select-camera
+```
+
 Open the Godot project:
 
 ```sh
@@ -59,9 +66,12 @@ Capture a preview screenshot without opening the Godot editor:
 scripts/capture_godot_preview.sh
 ```
 
+This writes `preview/current-scene.png` by default. The `preview/` directory is generated output and is ignored by Git.
+
 Run checks:
 
 ```sh
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
+godot --headless --path godot --scene res://scenes/VolleyballPreview.tscn --quit-after 1
 ```

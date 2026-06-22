@@ -23,16 +23,29 @@ Run the simulated gesture server without a webcam:
 .conda-env/bin/python -m pose_server.main --simulate
 ```
 
+Or use the repository wrapper, which defaults to simulation:
+
+```sh
+scripts/run_pose_server.sh
+```
+
 Run the real webcam pipeline:
 
 ```sh
 .conda-env/bin/python -m pose_server.main
 ```
 
+Or through the wrapper:
+
+```sh
+scripts/run_pose_server.sh --webcam
+```
+
 Force an interactive camera prompt:
 
 ```sh
 .conda-env/bin/python -m pose_server.main --select-camera
+scripts/run_pose_server.sh --webcam --select-camera
 ```
 
 Default WebSocket endpoint:

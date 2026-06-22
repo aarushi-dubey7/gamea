@@ -9,5 +9,5 @@ dependencies:
       - mediapipe
       - numpy
       - websockets
+      - qrcode[pil]
       - pytest
-

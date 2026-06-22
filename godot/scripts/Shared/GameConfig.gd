@@ -50,8 +50,31 @@ func _default_avatar_id() -> String:
 static func load_settings() -> Dictionary:
 	var defaults := {
 		"sports": {"enabled": ["tennis", "volleyball"], "default": "tennis"},
+		"player": {
+			"expected_posture": "standing",
+			"allow_seated": true,
+			"dominant_hand": "right",
+			"avatar_id": AvatarCatalog.default_avatar_id(),
+		},
 		"scoring": {"mode": "arcade", "points_to_win": 7, "win_by_two": false},
-		"multiplayer": {"two_player": true, "split_screen": "vertical"},
+		"camera": {
+			"selection": "user_select",
+			"default_index": 0,
+			"stream_debug_pose_to_godot": true,
+			"debug_pose_hz": 8,
+		},
+		"multiplayer": {
+			"single_player_vs_ai": true,
+			"two_player": false,
+			"split_screen": "vertical",
+			"same_team_volleyball": true,
+		},
+		"volleyball": {
+			"format": "2v2",
+			"single_player_team": "player_plus_ai_teammate",
+			"two_player_team": "players_same_team",
+		},
+		"visual_style": "low_poly_arcade",
 		"physics": {"godot_builtin_physics": true, "intent_based_hits": true},
 	}
 	if not FileAccess.file_exists(CONFIG_PATH):

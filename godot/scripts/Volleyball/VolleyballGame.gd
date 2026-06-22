@@ -24,13 +24,18 @@ const TEAM_B := "team_b"
 const ASSIGNMENT_SINGLE_PLAYER := "single_player_player_plus_ai"
 const ASSIGNMENT_TWO_HUMANS_SAME_TEAM := "two_humans_same_team"
 const VOLLEYBALL_GESTURES := ["serve", "bump", "set", "spike", "block"]
-const PLAYER_ACTIONS := {
-	"serve": "serve",
-	"volleyball_bump": "bump",
-	"volleyball_set": "set",
-	"volleyball_spike": "spike",
-	"volleyball_block": "block",
-}
+const WIP_LABEL := "Preview: serve/rally/score works; advanced 2v2 actions are WIP"
+const KEYBOARD_BINDINGS := [
+	["serve", "serve", 1, 0.7],
+	["volleyball_bump", "bump", 1, 0.7],
+	["forehand", "bump", 1, 0.7],
+	["volleyball_set", "set", 1, 0.65],
+	["volleyball_spike", "spike", 1, 0.85],
+	["volleyball_block", "block", 1, 0.75],
+	["serve_p2", "serve", 2, 0.7],
+	["forehand_p2", "bump", 2, 0.7],
+	["backhand_p2", "set", 2, 0.65],
+]
 const TEAM_SIDE := {
 	TEAM_A: 1.0,
 	TEAM_B: -1.0,
@@ -66,14 +71,16 @@ var _ai_timer := -1.0
 var _point_reset_timer := -1.0
 var _rally_crosses := 0
 var _selected_avatar := {}
+var _preview_built := false
 
 
 func _ready() -> void:
 	if teams.is_empty():
 		configure_teams(1)
 	if build_preview_on_ready:
-		_build_court()
-	_set_state(State.SERVE_READY, "Volleyball 2v2 scaffold ready")
+		build_preview()
+	else:
+		_set_state(State.SERVE_READY, "Volleyball preview ready")
 
 
 func _process(delta: float) -> void:
@@ -94,22 +101,31 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
-	for action in PLAYER_ACTIONS:
+	for binding in KEYBOARD_BINDINGS:
+		var action := str(binding[0])
 		if event.is_action_pressed(action):
-			handle_gesture_event({
-				"gesture": PLAYER_ACTIONS[action],
-				"player_id": 1,
-				"confidence": 1.0,
-				"power": 0.75,
-				"direction": 0.0,
-			})
+			handle_gesture_event(_keyboard_event(str(binding[1]), int(binding[2]), float(binding[3])))
 			get_viewport().set_input_as_handled()
 			return
 
 
+func build_preview() -> void:
+	if teams.is_empty():
+		configure_teams(1)
+	if _preview_built:
+		_emit_status("Volleyball preview already built")
+		return
+
+	_build_court()
+	_preview_built = true
+	_place_ball_for_serve()
+	_set_state(State.SERVE_READY, "Volleyball preview ready")
+	_schedule_ai_serve_if_needed()
+
+
 func start_placeholder() -> void:
 	enabled = true
-	_emit_status("Volleyball 2v2 placeholder ready")
+	_emit_status("Volleyball preview ready")
 
 
 func set_status_label(label: Label) -> void:
@@ -167,7 +183,11 @@ func handle_gesture_event(event: Dictionary) -> void:
 	match gesture:
 		"serve":
 			if state == State.SERVE_READY:
-				_start_serve(gesture)
+				if _team_has_human(serving_team):
+					_start_serve(gesture)
+				else:
+					_emit_status("%s auto-serve queued" % _team_label(serving_team))
+					_schedule_ai_serve_if_needed()
 			else:
 				_emit_status("Serve ignored outside serve_ready")
 		"bump", "set", "spike":
@@ -176,10 +196,10 @@ func handle_gesture_event(event: Dictionary) -> void:
 			else:
 				_emit_status("%s queued for %s" % [gesture.capitalize(), _team_label(active_team)])
 		"block":
-			if state != State.SERVE_READY and state != State.POINT_ENDED:
+			if _human_can_block():
 				_perform_block()
 			else:
-				_emit_status("Block ignored outside rally")
+				_emit_status(_block_unavailable_reason())
 
 
 func handle_motion_event(event: Dictionary) -> void:
@@ -196,10 +216,6 @@ func handle_motion_event(event: Dictionary) -> void:
 
 func handle_motion_connection_status(status: String) -> void:
 	_emit_status("Motion input: %s" % status)
-
-
-func _physics_process(_delta: float) -> void:
-	_update_keyboard_input()
 
 
 func end_point(winning_team: String) -> void:
@@ -222,6 +238,7 @@ func reset_for_next_serve() -> void:
 	_ball_in_flight = false
 	_place_ball_for_serve()
 	_set_state(State.SERVE_READY, "Next serve: %s" % _team_label(serving_team))
+	_schedule_ai_serve_if_needed()
 
 
 func _record_team_touch(team_id: String, gesture: String) -> void:
@@ -271,6 +288,9 @@ func _perform_contact(team_id: String, gesture: String, human_controlled: bool) 
 
 
 func _perform_block() -> void:
+	if not _human_can_block():
+		_emit_status(_block_unavailable_reason())
+		return
 	_last_gesture = "block"
 	team_touch_count = 0
 	_set_state(State.RALLY, "Block redirects the attack")
@@ -287,7 +307,11 @@ func _schedule_next_contact(human_controlled := false) -> void:
 
 
 func _perform_ai_contact() -> void:
-	if state == State.SERVE_READY or state == State.POINT_ENDED or _ball_in_flight:
+	if state == State.SERVE_READY:
+		if not _team_has_human(serving_team):
+			_start_serve("serve")
+		return
+	if state == State.POINT_ENDED or _ball_in_flight:
 		return
 	var gesture := _next_ai_gesture()
 	_perform_contact(active_team, gesture, false)
@@ -344,6 +368,27 @@ func _human_can_touch() -> bool:
 	return state != State.SERVE_READY and state != State.POINT_ENDED and not _ball_in_flight and _team_has_human(active_team)
 
 
+func _human_can_block() -> bool:
+	return _human_can_touch()
+
+
+func _block_unavailable_reason() -> String:
+	if state == State.SERVE_READY:
+		return "Block ignored: serve has not started"
+	if state == State.POINT_ENDED:
+		return "Block ignored: point has ended"
+	if _ball_in_flight:
+		return "Block ignored: wait for the receive window"
+	if not _team_has_human(active_team):
+		return "Block ignored: %s has the ball" % _team_label(active_team)
+	return "Block ignored outside the receive window"
+
+
+func _schedule_ai_serve_if_needed() -> void:
+	if state == State.SERVE_READY and not _team_has_human(serving_team):
+		_ai_timer = AI_CONTACT_DELAY
+
+
 func _team_has_human(team_id: String) -> bool:
 	for slot in teams.get(team_id, []):
 		if bool(slot.get("human_controlled", false)):
@@ -362,25 +407,6 @@ func _serve_position(team_id: String) -> Vector3:
 
 func _receive_position(team_id: String) -> Vector3:
 	return Vector3(randf_range(-1.4, 1.4), 1.0, 3.8 * float(TEAM_SIDE[team_id]))
-
-
-func _update_keyboard_input() -> void:
-	if Input.is_action_just_pressed("serve"):
-		handle_gesture_event(_keyboard_event("serve", 1, 0.7))
-	if Input.is_action_just_pressed("forehand"):
-		handle_gesture_event(_keyboard_event("bump", 1, 0.7))
-	if Input.is_action_just_pressed("backhand"):
-		handle_gesture_event(_keyboard_event("set", 1, 0.65))
-	if Input.is_action_just_pressed("volleyball_spike"):
-		handle_gesture_event(_keyboard_event("spike", 1, 0.85))
-	if Input.is_action_just_pressed("volleyball_block"):
-		handle_gesture_event(_keyboard_event("block", 1, 0.75))
-	if Input.is_action_just_pressed("serve_p2"):
-		handle_gesture_event(_keyboard_event("serve", 2, 0.7))
-	if Input.is_action_just_pressed("forehand_p2"):
-		handle_gesture_event(_keyboard_event("bump", 2, 0.7))
-	if Input.is_action_just_pressed("backhand_p2"):
-		handle_gesture_event(_keyboard_event("set", 2, 0.65))
 
 
 func _build_court() -> void:
@@ -490,7 +516,8 @@ func _set_state(next_state: int, reason: String) -> void:
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Volleyball\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nPhone motion %s\nLast gesture: P%d %s\n%s\nP1 Space/F/B | P2 U/I/O" % [
+	var text := "Motion Sports Volleyball\n%s\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nPhone motion %s\nLast gesture: P%d %s\n%s\nP1 Space/B/F/S/K/L | P2 U/I/O" % [
+		WIP_LABEL,
 		str(teams.get("mode", ASSIGNMENT_SINGLE_PLAYER)),
 		team_a_score,
 		team_b_score,

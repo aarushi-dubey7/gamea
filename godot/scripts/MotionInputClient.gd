@@ -12,6 +12,7 @@ signal connection_changed(status: String)
 var _socket := WebSocketPeer.new()
 var _connected := false
 var _reconnect_timer := 0.0
+var _last_connection_status := ""
 var _player_status := {
 	1: {"status": "waiting", "pairing_url": "", "qr_image_url": ""},
 	2: {"status": "waiting", "pairing_url": "", "qr_image_url": ""},
@@ -32,12 +33,12 @@ func _process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _connected:
 			_connected = true
-			connection_changed.emit("connected")
+			_emit_connection_status("connected")
 		_read_packets()
 	elif state == WebSocketPeer.STATE_CLOSED:
 		if _connected:
 			_connected = false
-			connection_changed.emit("disconnected")
+			_emit_connection_status("disconnected")
 			_set_all_player_status("waiting")
 		_reconnect_timer -= delta
 		if _reconnect_timer <= 0.0:
@@ -63,7 +64,7 @@ func _connect() -> void:
 	_reconnect_timer = reconnect_seconds
 	var error := _socket.connect_to_url(url)
 	if error != OK:
-		connection_changed.emit("connect failed")
+		_emit_connection_status("connect failed")
 
 
 func _read_packets() -> void:
@@ -79,7 +80,7 @@ func _handle_server_event(event: Dictionary) -> void:
 	var event_type := str(event.get("type", ""))
 	match event_type:
 		"status":
-			connection_changed.emit(str(event.get("status", "connected")))
+			_emit_connection_status(str(event.get("status", "connected")))
 			_update_pairing_from_status(event)
 		"phone_status":
 			_update_phone_status_event(event)
@@ -188,6 +189,13 @@ func _emit_pairing_changed(player_id: int) -> void:
 		str(info.get("pairing_url", "")),
 		str(info.get("qr_image_url", ""))
 	)
+
+
+func _emit_connection_status(status: String) -> void:
+	if status == _last_connection_status:
+		return
+	_last_connection_status = status
+	connection_changed.emit(status)
 
 
 func _is_valid_gesture(event: Dictionary) -> bool:

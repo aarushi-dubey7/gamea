@@ -30,8 +30,15 @@ var _active_game: Node
 var _sport_buttons: Dictionary = {}
 var _avatar_buttons: Dictionary = {}
 var _player_buttons: Dictionary = {}
+var _setup_scroll: ScrollContainer
+var _setup_layout: GridContainer
+var _mode_panel: PanelContainer
+var _pairing_panel: PanelContainer
 var _split_button: Button
 var _launch_button: Button
+var _hud_actions: HBoxContainer
+var _restart_button: Button
+var _menu_button: Button
 var _status_badge: Label
 var _pairing_status_labels := {}
 var _pairing_url_labels := {}
@@ -54,6 +61,7 @@ func _ready() -> void:
 	status_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
 	status_label.add_theme_constant_override("shadow_offset_x", 1)
 	status_label.add_theme_constant_override("shadow_offset_y", 1)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show_loading_step(8.0, "Loading match settings")
 	motion_input_client.gesture_received.connect(_on_gesture_received)
 	motion_input_client.motion_received.connect(_on_motion_received)
@@ -64,6 +72,7 @@ func _ready() -> void:
 	_show_loading_step(48.0, "Preparing sport picker")
 	_build_shell_arena()
 	_build_shell_ui()
+	_build_hud_actions()
 	_apply_shell_state()
 	_show_loading_step(72.0, "Building courts")
 	_frame_preview_cameras()
@@ -71,6 +80,12 @@ func _ready() -> void:
 	_show_loading_step(86.0, "Preparing rally")
 	_on_connection_changed("connecting")
 	_finish_loading()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_SIZE_CHANGED:
+		_update_setup_layout()
+		_update_hud_layout()
 
 
 func _load_defaults() -> void:
@@ -91,17 +106,33 @@ func _load_defaults() -> void:
 func _build_shell_ui() -> void:
 	shell_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 
+	_setup_scroll = ScrollContainer.new()
+	_setup_scroll.name = "SetupScroll"
+	_setup_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_setup_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_setup_scroll.set("horizontal_scroll_mode", 0)
+	shell_root.add_child(_setup_scroll)
+
+	_setup_layout = GridContainer.new()
+	_setup_layout.name = "SetupGrid"
+	_setup_layout.columns = 2
+	_setup_layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setup_layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_setup_layout.add_theme_constant_override("h_separation", 22)
+	_setup_layout.add_theme_constant_override("v_separation", 18)
+	_setup_scroll.add_child(_setup_layout)
+
 	var panel := PanelContainer.new()
 	panel.name = "ModePanel"
-	panel.anchor_left = 0.05
-	panel.anchor_top = 0.08
-	panel.anchor_right = 0.45
-	panel.anchor_bottom = 0.88
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.16, 0.82), Color(0.92, 0.96, 0.86, 0.9)))
-	shell_root.add_child(panel)
+	_setup_layout.add_child(panel)
+	_mode_panel = panel
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 16)
+	layout.add_theme_constant_override("separation", 14)
 	panel.add_child(layout)
 
 	var title := Label.new()
@@ -115,22 +146,19 @@ func _build_shell_ui() -> void:
 	layout.add_child(subtitle)
 
 	layout.add_child(_section_label("Sport"))
-	var sport_row := HBoxContainer.new()
-	sport_row.add_theme_constant_override("separation", 10)
+	var sport_row := _choice_row()
 	layout.add_child(sport_row)
 	_sport_buttons[SPORT_TENNIS] = _add_choice_button(sport_row, "Tennis", Callable(self, "_select_tennis"))
-	_sport_buttons[SPORT_VOLLEYBALL] = _add_choice_button(sport_row, "Volleyball", Callable(self, "_select_volleyball"))
+	_sport_buttons[SPORT_VOLLEYBALL] = _add_choice_button(sport_row, "Volleyball Preview", Callable(self, "_select_volleyball"))
 
 	layout.add_child(_section_label("Players"))
-	var player_row := HBoxContainer.new()
-	player_row.add_theme_constant_override("separation", 10)
+	var player_row := _choice_row()
 	layout.add_child(player_row)
 	_player_buttons[1] = _add_choice_button(player_row, "1P vs AI", Callable(self, "_select_single_player"))
 	_player_buttons[2] = _add_choice_button(player_row, "2P Local", Callable(self, "_select_two_player"))
 
 	layout.add_child(_section_label("Character"))
-	var avatar_row := HBoxContainer.new()
-	avatar_row.add_theme_constant_override("separation", 10)
+	var avatar_row := _choice_row()
 	layout.add_child(avatar_row)
 	for avatar in _avatar_options:
 		if typeof(avatar) != TYPE_DICTIONARY:
@@ -157,6 +185,7 @@ func _build_shell_ui() -> void:
 	layout.add_child(_status_badge)
 
 	_build_pairing_ui()
+	_update_setup_layout()
 
 
 func _section_label(text: String) -> Label:
@@ -164,6 +193,13 @@ func _section_label(text: String) -> Label:
 	label.text = text
 	label.add_theme_font_size_override("font_size", 15)
 	return label
+
+
+func _choice_row() -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 8)
+	return row
 
 
 func _add_choice_button(parent: Node, text: String, callback: Callable) -> Button:
@@ -220,10 +256,11 @@ func _apply_shell_state() -> void:
 		_split_button.disabled = _player_count != 2
 		_split_button.button_pressed = _vertical_split_screen and _player_count == 2
 	if _status_badge != null:
+		var sport_label := "Volleyball Preview" if _selected_sport == SPORT_VOLLEYBALL else _selected_sport.capitalize()
 		var player_text := "single-player vs AI" if _player_count == 1 else "two-player local"
 		var view_text := "vertical split" if _vertical_split_screen and _player_count == 2 else "single camera"
 		var avatar_name := AvatarCatalog.avatar_name(AvatarCatalog.get_avatar(_selected_avatar_id))
-		_status_badge.text = "%s - %s - %s - %s" % [_selected_sport.capitalize(), avatar_name, player_text, view_text]
+		_status_badge.text = "%s - %s - %s - %s" % [sport_label, avatar_name, player_text, view_text]
 	_update_pairing_mode_visibility()
 
 
@@ -231,6 +268,8 @@ func _launch_selected_game() -> void:
 	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen, _selected_avatar_id)
 	shell_layer.visible = false
 	status_panel.visible = true
+	if _hud_actions != null:
+		_hud_actions.visible = true
 	_clear_active_game()
 
 	if _selected_sport == SPORT_VOLLEYBALL:
@@ -242,6 +281,23 @@ func _launch_selected_game() -> void:
 	split_screen_manager.split_mode = "vertical" if split_enabled else "off"
 	split_screen_manager.configure(player_one_camera, player_two_camera, split_enabled)
 	_on_connection_changed("connecting")
+
+
+func _return_to_menu() -> void:
+	_clear_active_game()
+	shell_layer.visible = true
+	status_panel.visible = false
+	if _hud_actions != null:
+		_hud_actions.visible = false
+	split_screen_manager.configure(player_one_camera, player_two_camera, false)
+	_frame_preview_cameras()
+	_apply_shell_state()
+
+
+func _restart_current_game() -> void:
+	if shell_layer.visible:
+		return
+	_launch_selected_game()
 
 
 func _show_loading_step(progress: float, hint: String) -> void:
@@ -341,12 +397,11 @@ func _on_pairing_changed(player_id: int, status: String, pairing_url: String, qr
 func _build_pairing_ui() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "PairingPanel"
-	panel.anchor_left = 0.53
-	panel.anchor_top = 0.06
-	panel.anchor_right = 0.95
-	panel.anchor_bottom = 0.94
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.08, 0.11, 0.84), Color(0.76, 0.92, 1.0, 0.88)))
-	shell_root.add_child(panel)
+	_setup_layout.add_child(panel)
+	_pairing_panel = panel
 
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 6)
@@ -432,6 +487,81 @@ func _build_pairing_ui() -> void:
 		)
 
 
+func _build_hud_actions() -> void:
+	_hud_actions = HBoxContainer.new()
+	_hud_actions.name = "HUDMatchActions"
+	_hud_actions.anchor_left = 1.0
+	_hud_actions.anchor_top = 0.0
+	_hud_actions.anchor_right = 1.0
+	_hud_actions.anchor_bottom = 0.0
+	_hud_actions.offset_left = -296.0
+	_hud_actions.offset_top = 18.0
+	_hud_actions.offset_right = -18.0
+	_hud_actions.offset_bottom = 66.0
+	_hud_actions.add_theme_constant_override("separation", 10)
+	_hud_actions.visible = false
+	$HUD.add_child(_hud_actions)
+
+	_restart_button = Button.new()
+	_restart_button.text = "Restart"
+	_restart_button.custom_minimum_size = Vector2(128, 44)
+	_restart_button.add_theme_font_size_override("font_size", 16)
+	_restart_button.pressed.connect(_restart_current_game)
+	_hud_actions.add_child(_restart_button)
+
+	_menu_button = Button.new()
+	_menu_button.text = "Menu"
+	_menu_button.custom_minimum_size = Vector2(110, 44)
+	_menu_button.add_theme_font_size_override("font_size", 16)
+	_menu_button.pressed.connect(_return_to_menu)
+	_hud_actions.add_child(_menu_button)
+	_update_hud_layout()
+
+
+func _update_setup_layout() -> void:
+	if _setup_layout == null or _setup_scroll == null:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.x < 900.0
+	var margin := 14.0 if compact else 28.0
+	var scrollbar_allowance := 24.0 if compact else 0.0
+	_setup_layout.columns = 1 if compact else 2
+	_setup_scroll.offset_left = margin
+	_setup_scroll.offset_top = margin
+	_setup_scroll.offset_right = -margin
+	_setup_scroll.offset_bottom = -margin
+	_setup_layout.custom_minimum_size = Vector2(max(viewport_size.x - margin * 2.0 - scrollbar_allowance, 300.0), 0.0)
+	if _mode_panel != null:
+		_mode_panel.custom_minimum_size = Vector2(300.0 if compact else 470.0, 0.0)
+	if _pairing_panel != null:
+		_pairing_panel.custom_minimum_size = Vector2(300.0 if compact else 540.0, 0.0)
+
+
+func _update_hud_layout() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.x < 760.0
+	status_panel.offset_left = 12.0 if compact else 18.0
+	status_panel.offset_top = 12.0 if compact else 16.0
+	status_panel.offset_right = min(viewport_size.x - 12.0, 760.0)
+	status_panel.offset_bottom = 156.0 if compact else 134.0
+	if _hud_actions == null:
+		return
+	if compact:
+		_hud_actions.anchor_left = 0.0
+		_hud_actions.anchor_right = 0.0
+		_hud_actions.offset_left = 12.0
+		_hud_actions.offset_top = 164.0
+		_hud_actions.offset_right = 260.0
+		_hud_actions.offset_bottom = 212.0
+	else:
+		_hud_actions.anchor_left = 1.0
+		_hud_actions.anchor_right = 1.0
+		_hud_actions.offset_left = -296.0
+		_hud_actions.offset_top = 18.0
+		_hud_actions.offset_right = -18.0
+		_hud_actions.offset_bottom = 66.0
+
+
 func _update_pairing_mode_visibility() -> void:
 	for player_id in [1, 2]:
 		if not _pairing_status_labels.has(player_id):
@@ -441,6 +571,8 @@ func _update_pairing_mode_visibility() -> void:
 		parent_card.modulate = Color(1, 1, 1, 1) if active_for_mode else Color(1, 1, 1, 0.48)
 		if not active_for_mode:
 			_pairing_status_labels[player_id].text = "Status: inactive until 2P is selected"
+		else:
+			_pairing_status_labels[player_id].text = "Status: %s" % motion_input_client.get_player_status(player_id)
 
 
 func _update_orientation_label(player_id: int) -> void:
@@ -574,10 +706,10 @@ func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:
 	style.border_color = border
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
 	return style
 
 

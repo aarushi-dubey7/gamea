@@ -16,6 +16,28 @@ const FALLBACK_CONFIG := {
 			"shoe_color": "#F1F3E8",
 			"headwear": "headband",
 			"height_scale": 1.0
+		},
+		{
+			"id": "blaze",
+			"name": "Blaze",
+			"uniform_color": "#F05A28",
+			"accent_color": "#7C1820",
+			"skin_color": "#9F643F",
+			"hair_color": "#151515",
+			"shoe_color": "#FAF2D2",
+			"headwear": "cap",
+			"height_scale": 1.05
+		},
+		{
+			"id": "mint",
+			"name": "Mint",
+			"uniform_color": "#35B989",
+			"accent_color": "#0C5A52",
+			"skin_color": "#F1B987",
+			"hair_color": "#5B3526",
+			"shoe_color": "#F7F8EF",
+			"headwear": "visor",
+			"height_scale": 0.96
 		}
 	]
 }

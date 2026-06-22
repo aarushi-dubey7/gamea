@@ -233,6 +233,7 @@ class PhonePageServer:
             def _send_bytes(self, body: bytes, content_type: str) -> None:
                 self.send_response(200)
                 self.send_header("Content-Type", content_type)
+                self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -263,7 +264,7 @@ button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-we
 <main>
 <h1>Player {player_id}</h1>
 <section class="panel">
-<p id="status">Connecting...</p>
+<p id="status">Tap Enable Motion to connect.</p>
 <button id="permission">Enable Motion</button>
 </section>
 <section class="panel readout">
@@ -282,16 +283,27 @@ button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-we
 const playerId = {player_id};
 const wsUrl = `${{location.protocol === "https:" ? "wss" : "ws"}}://${{location.hostname}}:{websocket_port}/phone?player=${{playerId}}`;
 let socket;
+let reconnectTimer = 0;
+let reconnectEnabled = false;
+let motionDenied = false;
 let lastSend = 0;
 let lastSwing = 0;
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
 function connect() {{
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+  reconnectEnabled = true;
+  clearTimeout(reconnectTimer);
+  document.getElementById("status").textContent = "Connecting...";
   socket = new WebSocket(wsUrl);
-  socket.onopen = () => document.getElementById("status").textContent = "Connected";
-  socket.onclose = () => {{
-    document.getElementById("status").textContent = "Disconnected, retrying...";
-    setTimeout(connect, 1000);
+  socket.onopen = () => {{
+    document.getElementById("status").textContent = motionDenied ? "Motion denied; gesture buttons connected." : "Connected";
   }};
+  socket.onclose = () => {{
+    if (!reconnectEnabled) return;
+    document.getElementById("status").textContent = "Disconnected, retrying...";
+    reconnectTimer = setTimeout(connect, 1000);
+  }};
+  socket.onerror = () => document.getElementById("status").textContent = "Connection failed. Check server and Wi-Fi.";
 }}
 function send(payload) {{
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
@@ -326,14 +338,21 @@ window.addEventListener("devicemotion", event => {{
 }});
 document.getElementById("permission").addEventListener("click", async () => {{
   if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
-    await DeviceOrientationEvent.requestPermission();
+    const result = await DeviceOrientationEvent.requestPermission();
+    if (result !== "granted") {{
+      motionDenied = true;
+      document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
+      connect();
+      return;
+    }}
   }}
-  document.getElementById("status").textContent = "Motion enabled";
+  motionDenied = false;
+  document.getElementById("status").textContent = "Motion enabled, connecting...";
+  connect();
 }});
 document.querySelectorAll("[data-gesture]").forEach(button => {{
   button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
 }});
-connect();
 </script>
 </body>
 </html>"""

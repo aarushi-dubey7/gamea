@@ -29,7 +29,7 @@ The existing webcam/MediaPipe pose server remains in the repository as a legacy 
 - [Testing And Verification Plan](./docs/07-testing-and-verification.md)
 - [Blockers And Open Questions](./docs/08-blockers-and-open-questions.md)
 - [Preview Instructions](./docs/09-preview.md)
-- [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
+- [Volleyball Preview](./docs/10-volleyball-scaffold.md)
 - [Two-Player Input and Split-Screen State](./docs/11-two-player-state.md)
 - [QR Phone Controller Design And QA](./docs/12-qr-phone-controller-qa.md)
 
@@ -53,7 +53,7 @@ Start the phone input server. It prints LAN pairing URLs and serves player pages
 scripts/run_pose_server.sh
 ```
 
-Open the Player 1 or Player 2 URL on each phone, tap **Enable Motion**, then swing the phone or use the on-phone gesture buttons. Godot mirrors the P1/P2 URLs in the setup screen and shows connection status plus the last alpha/beta/gamma values. The QR panel is currently a documented placeholder; use the visible URL until a QR image endpoint or Godot QR dependency is added.
+Open the Player 1 or Player 2 URL on each phone, or scan the matching QR code in the Godot setup screen. Tap **Enable Motion**, then swing the phone or use the on-phone gesture buttons. Godot mirrors the P1/P2 URLs, renders QR codes, and shows connection status plus the last alpha/beta/gamma values.
 
 Legacy webcam testing remains available when needed:
 
@@ -68,7 +68,7 @@ Open the Godot project:
 scripts/run_godot.sh
 ```
 
-The app opens to a procedural low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball, select single-player vs AI or local two-player, optionally enable vertical split-screen for two-player, pair phones if desired, then press Launch. Tennis starts the existing rally prototype; Volleyball starts the current 2v2 scaffold.
+The app opens to a procedural low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball Preview, select single-player vs AI or local two-player, choose Ace/Blaze/Mint, optionally enable vertical split-screen for two-player, pair phones if desired, then press Launch. Tennis starts the rally prototype; Volleyball starts the current playable preview with WIP advanced 2v2 behavior clearly labeled.
 
 Capture a preview screenshot without opening the Godot editor:
 

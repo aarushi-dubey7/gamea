@@ -42,6 +42,15 @@ const PLAYER_Z_MIN := PLAYER_Z - 1.25
 const PLAYER_Z_MAX := PLAYER_Z + 1.35
 const AI_MOVE_SPEED := 7.2
 const DOUBLE_TAP_WINDOW := 0.3
+const SIDE_PLAYER := 1
+const SIDE_AI := -1
+const DEAD_BALL_SPEED := 0.18
+const DEAD_BALL_LOW_Y := 1.15
+const DEAD_BALL_SECONDS := 1.1
+const PLAYER_REACH_IDEAL_X := 1.05
+const PLAYER_REACH_MAX_X := 2.85
+const PLAYER_REACH_LOW_Y := 0.55
+const PLAYER_REACH_HIGH_Y := 3.1
 
 var _ball: MeshInstance3D
 var _ball_body: RigidBody3D
@@ -67,6 +76,10 @@ var _ai_return_count := 0
 var _last_left_tap_seconds := -10.0
 var _last_right_tap_seconds := -10.0
 var _selected_avatar := {}
+var _last_hitter_side := SIDE_PLAYER
+var _last_faulting_side := 0
+var _dead_ball_seconds := 0.0
+var _two_player_local_preview := false
 
 
 func _ready() -> void:
@@ -91,6 +104,8 @@ func apply_settings(settings: Dictionary) -> void:
 	var scoring: Dictionary = settings.get("scoring", {})
 	_points_to_win = int(scoring.get("points_to_win", 7))
 	_win_by_two = bool(scoring.get("win_by_two", false))
+	var multiplayer: Dictionary = settings.get("multiplayer", {})
+	_two_player_local_preview = bool(multiplayer.get("two_player", false))
 	_emit_status("Settings loaded")
 
 
@@ -98,7 +113,7 @@ func _physics_process(delta: float) -> void:
 	_update_keyboard_input(delta)
 	_update_avatar_motion(delta)
 	_update_point_timer(delta)
-	_update_ball()
+	_update_ball(delta)
 
 
 func handle_gesture_event(event: Dictionary) -> void:
@@ -107,6 +122,10 @@ func handle_gesture_event(event: Dictionary) -> void:
 	var sport := str(event.get("sport", "tennis"))
 	if sport != "" and sport != "tennis":
 		_last_feedback = "Ignored %s gesture for %s" % [gesture, sport]
+		_emit_status(_last_feedback)
+		return
+	if player_id == 2 and not _two_player_local_preview:
+		_last_feedback = "P2 input ignored: select 2P Local to preview local tennis input."
 		_emit_status(_last_feedback)
 		return
 
@@ -124,6 +143,10 @@ func handle_gesture_event(event: Dictionary) -> void:
 
 func handle_motion_event(event: Dictionary) -> void:
 	var player_id := _event_player_id(event)
+	if player_id == 2 and not _two_player_local_preview:
+		_last_feedback = "P2 motion ignored: 2P Local is an input preview."
+		_emit_status(_last_feedback)
+		return
 	_last_player_id = player_id
 	var alpha := float(event.get("alpha", 0.0))
 	var beta := float(event.get("beta", 0.0))
@@ -170,16 +193,17 @@ func _update_keyboard_input(delta: float) -> void:
 		handle_gesture_event(_keyboard_event("forehand", 1, 0.8))
 	if Input.is_action_just_pressed("backhand"):
 		handle_gesture_event(_keyboard_event("backhand", 1, 0.72))
-	if Input.is_action_pressed("aim_left_p2"):
-		_set_aim(2, _aim_for_player(2) - 0.025)
-	if Input.is_action_pressed("aim_right_p2"):
-		_set_aim(2, _aim_for_player(2) + 0.025)
-	if Input.is_action_just_pressed("serve_p2"):
-		handle_gesture_event(_keyboard_event("serve", 2, 0.7))
-	if Input.is_action_just_pressed("forehand_p2"):
-		handle_gesture_event(_keyboard_event("forehand", 2, 0.8))
-	if Input.is_action_just_pressed("backhand_p2"):
-		handle_gesture_event(_keyboard_event("backhand", 2, 0.72))
+	if _two_player_local_preview:
+		if Input.is_action_pressed("aim_left_p2"):
+			_set_aim(2, _aim_for_player(2) - 0.025)
+		if Input.is_action_pressed("aim_right_p2"):
+			_set_aim(2, _aim_for_player(2) + 0.025)
+		if Input.is_action_just_pressed("serve_p2"):
+			handle_gesture_event(_keyboard_event("serve", 2, 0.7))
+		if Input.is_action_just_pressed("forehand_p2"):
+			handle_gesture_event(_keyboard_event("forehand", 2, 0.8))
+		if Input.is_action_just_pressed("backhand_p2"):
+			handle_gesture_event(_keyboard_event("backhand", 2, 0.72))
 
 
 func _handle_double_tap(direction: String) -> void:
@@ -228,34 +252,37 @@ func _update_point_timer(delta: float) -> void:
 		_reset_point()
 
 
-func _update_ball() -> void:
+func _update_ball(delta: float) -> void:
 	if _ball_body == null:
 		return
 	var previous_position := _last_ball_position
 	var current_position := _ball_body.position
 	if _state != STATE_RALLY:
 		_last_ball_position = current_position
+		_dead_ball_seconds = 0.0
 		return
 
 	if _crossed_net_too_low(previous_position, current_position):
-		var player_won := current_position.z > previous_position.z
-		_end_point(player_won, "Net fault")
+		_end_fault_point(_last_hitter_side, "net fault")
 		return
 
 	if abs(current_position.x) > COURT_WIDTH * 0.58:
-		_end_point(current_position.z < 0.0, "Wide")
+		_end_fault_point(_last_hitter_side, "hit wide")
 		return
 
 	if current_position.z > COURT_LENGTH * 0.58:
-		_end_point(false, "Player missed long")
+		_end_fault_point(_last_hitter_side, "hit long")
 		return
 
 	if current_position.z < -COURT_LENGTH * 0.58:
-		_end_point(true, "AI hit long")
+		_end_fault_point(_last_hitter_side, "hit long")
 		return
 
 	if current_position.z < AI_HIT_Z and _ball_body.linear_velocity.z < 0.0:
 		_ai_return()
+		_dead_ball_seconds = 0.0
+
+	_update_dead_ball_timer(delta)
 
 	_last_ball_position = _ball_body.position
 
@@ -284,6 +311,9 @@ func _serve(power: float, direction: float) -> void:
 	power = clamp(power, 0.25, 1.0)
 	direction = clamp(direction, -1.0, 1.0)
 	_set_state(STATE_RALLY)
+	_last_hitter_side = SIDE_PLAYER
+	_last_faulting_side = 0
+	_dead_ball_seconds = 0.0
 	_ball_body.reset_and_launch(
 		Vector3(direction * 1.15, 1.05, PLAYER_Z),
 		Vector3(direction * 2.6, 5.1 + power * 1.2, -10.2 - power * 2.4)
@@ -330,16 +360,25 @@ func _try_player_hit(event: Dictionary) -> void:
 
 	var timing_error: float = abs(ball_z - PLAYER_HIT_IDEAL_Z)
 	var timing_quality: float = clamp(1.0 - timing_error / PLAYER_HIT_WINDOW, 0.35, 1.0)
+	var ball_position := _ball_body.position
+	var lateral_gap: float = abs(ball_position.x - _player_target.x)
+	var reach_quality: float = _lateral_reach_quality(lateral_gap)
+	var height_quality: float = _height_reach_quality(ball_position.y)
+	var control_quality: float = min(reach_quality, height_quality)
 	var gesture := str(event.get("gesture", "swing"))
 	var side_bias: float = -0.18 if gesture == "forehand" else 0.18
 	var shot_x: float = clamp(direction + side_bias, -1.0, 1.0)
-	var height: float = 4.9 + power * 1.55 + timing_quality * 0.8
-	var depth: float = -9.3 - power * 2.6 - timing_quality * 1.4
+	var lateral_velocity: float = shot_x * lerp(3.2, 4.0, reach_quality)
+	var height: float = 4.9 + power * 1.55 + timing_quality * 0.8 - (1.0 - height_quality) * 0.55
+	var depth: float = -9.3 - power * 2.6 - timing_quality * 1.4 + (1.0 - control_quality) * 1.15
 
-	_ball_body.launch(Vector3(shot_x * 4.0, height, depth))
+	_last_hitter_side = SIDE_PLAYER
+	_last_faulting_side = 0
+	_dead_ball_seconds = 0.0
+	_ball_body.launch(Vector3(lateral_velocity, height, depth))
 	_last_ball_position = _ball_body.position
 	_last_timing = "good" if timing_quality >= 0.72 else "ok"
-	_last_feedback = "Hit %s: %s timing, power %.2f, aim %.2f" % [gesture, _last_timing, power, shot_x]
+	_last_feedback = "Hit %s: %s timing, %s, power %.2f, aim %.2f" % [gesture, _last_timing, _reach_feedback(lateral_gap, ball_position.y), power, shot_x]
 	_emit_status(_last_feedback)
 
 
@@ -349,6 +388,9 @@ func _ai_return() -> void:
 	var lane := -1.0 if _ai_return_count % 2 == 0 else 1.0
 	var target_x: float = clamp(lane * 1.65 - _ball_body.position.x * 0.25, -2.45, 2.45)
 	var cross_court: float = clamp(target_x - _ball_body.position.x, -3.0, 3.0)
+	_last_hitter_side = SIDE_AI
+	_last_faulting_side = 0
+	_dead_ball_seconds = 0.0
 	_ball_body.launch(Vector3(cross_court * 0.82, 5.7, 10.7))
 	_last_ball_position = _ball_body.position
 	_last_feedback = "AI return. Swing as the ball reaches your side."
@@ -377,6 +419,28 @@ func _end_point(player_won: bool, reason := "Point ended") -> void:
 	_emit_status(_last_feedback)
 
 
+func _end_fault_point(faulting_side: int, reason: String) -> void:
+	_last_faulting_side = faulting_side
+	_end_point(faulting_side == SIDE_AI, "%s %s" % [_side_label(faulting_side), reason])
+
+
+func _update_dead_ball_timer(delta: float) -> void:
+	if _ball_body.linear_velocity.length() <= DEAD_BALL_SPEED and _ball_body.position.y <= DEAD_BALL_LOW_Y:
+		_dead_ball_seconds += delta
+	else:
+		_dead_ball_seconds = 0.0
+	if _dead_ball_seconds >= DEAD_BALL_SECONDS:
+		_end_point(_stopped_ball_player_won(), "Ball stopped")
+
+
+func _stopped_ball_player_won() -> bool:
+	if _ball_body.position.z < NET_Z:
+		return true
+	if _ball_body.position.z > NET_Z:
+		return false
+	return _last_hitter_side == SIDE_AI
+
+
 func _reset_point() -> void:
 	if _ball_body != null:
 		_ball_body.stop_at(SERVE_POSITION)
@@ -388,7 +452,11 @@ func _reset_point() -> void:
 	if _ai_avatar != null:
 		_ai_avatar.position = _ai_target
 	_set_state(STATE_SERVE_READY)
-	_last_feedback = "Serve ready. Space or phone serve starts the point; arrows move, double-tap left/right swings."
+	_last_hitter_side = SIDE_PLAYER
+	_last_faulting_side = 0
+	_dead_ball_seconds = 0.0
+	var preview_hint := " P2 U/I/O + J/L previews local input; AI remains opponent." if _two_player_local_preview else ""
+	_last_feedback = "Serve ready. Space or phone serve starts the point; arrows move, double-tap left/right swings.%s" % preview_hint
 	_last_timing = "waiting"
 	_emit_status(_last_feedback)
 
@@ -532,7 +600,7 @@ func _cylinder_mesh(radius: float, height: float, radial_segments: int) -> Cylin
 
 func _on_ball_sleeping() -> void:
 	if _state == STATE_RALLY:
-		_end_point(_ball_body.position.z < 0.0, "Ball stopped")
+		_end_point(_stopped_ball_player_won(), "Ball stopped")
 
 
 func _crossed_net_too_low(previous_position: Vector3, current_position: Vector3) -> bool:
@@ -545,6 +613,34 @@ func _crossed_net_too_low(previous_position: Vector3, current_position: Vector3)
 	var crossing_ratio: float = clamp((NET_Z - previous_position.z) / (current_position.z - previous_position.z), 0.0, 1.0)
 	var crossing_y: float = lerp(previous_position.y, current_position.y, crossing_ratio)
 	return crossing_y < NET_CLEARANCE_Y
+
+
+func _lateral_reach_quality(lateral_gap: float) -> float:
+	var miss_distance: float = max(lateral_gap - PLAYER_REACH_IDEAL_X, 0.0)
+	var reach_range: float = PLAYER_REACH_MAX_X - PLAYER_REACH_IDEAL_X
+	return clamp(1.0 - miss_distance / reach_range, 0.55, 1.0)
+
+
+func _height_reach_quality(ball_y: float) -> float:
+	if ball_y < PLAYER_REACH_LOW_Y:
+		return clamp(1.0 - (PLAYER_REACH_LOW_Y - ball_y) / 0.9, 0.68, 1.0)
+	if ball_y > PLAYER_REACH_HIGH_Y:
+		return clamp(1.0 - (ball_y - PLAYER_REACH_HIGH_Y) / 1.9, 0.68, 1.0)
+	return 1.0
+
+
+func _reach_feedback(lateral_gap: float, ball_y: float) -> String:
+	var lateral_note := "centered reach"
+	if lateral_gap > PLAYER_REACH_MAX_X:
+		lateral_note = "full-stretch reach"
+	elif lateral_gap > PLAYER_REACH_IDEAL_X:
+		lateral_note = "stretch reach"
+	var height_note := "strike height"
+	if ball_y < PLAYER_REACH_LOW_Y:
+		height_note = "low ball"
+	elif ball_y > PLAYER_REACH_HIGH_Y:
+		height_note = "high ball"
+	return "%s, %s" % [lateral_note, height_note]
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -607,12 +703,20 @@ func _set_state(next_state: String) -> void:
 	_state = next_state
 
 
+func _side_label(side: int) -> String:
+	return "AI" if side == SIDE_AI else "Player"
+
+
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Tennis\nPhone motion %s | Last P%d %s | Timing %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D aim + arrows move + double-tap Left/Right swing | P2 U/I/O + J/L" % [
+	var mode_text := "2P local input preview, AI opponent" if _two_player_local_preview else "1P vs deterministic AI"
+	var p2_controls := "P2 U/I/O + J/L preview" if _two_player_local_preview else "P2 gated until 2P Local"
+	var text := "Motion Sports Tennis - %s\nPhone motion %s | Last P%d %s | Timing %s | Last hit %s\nScore P1 %d - AI %d | State %s | First to %d%s | Aim P1 %.2f P2 %.2f\nBall z %.1f vx %.1f vz %.1f\n%s\nP1 Space/F/B + A/D aim + arrows move + double-tap Left/Right swing | %s" % [
+		mode_text,
 		_last_motion_summary,
 		_last_player_id,
 		_last_gesture,
 		_last_timing,
+		_side_label(_last_hitter_side),
 		_score_player,
 		_score_ai,
 		_state,
@@ -624,6 +728,7 @@ func _emit_status(message: String) -> void:
 		_ball_body.linear_velocity.x if _ball_body != null else 0.0,
 		_ball_body.linear_velocity.z if _ball_body != null else 0.0,
 		message,
+		p2_controls,
 	]
 	if _status_label != null:
 		_status_label.text = text

@@ -10,7 +10,7 @@ func _initialize() -> void:
 
 
 func _capture_preview() -> void:
-	root.size = PREVIEW_SIZE
+	root.size = _preview_size_from_args()
 
 	var packed_scene: PackedScene = load(PREVIEW_SCENE_PATH)
 	if packed_scene == null:
@@ -49,3 +49,17 @@ func _output_path_from_args() -> String:
 		if argument.begins_with("--output="):
 			return argument.trim_prefix("--output=")
 	return DEFAULT_OUTPUT_PATH
+
+
+func _preview_size_from_args() -> Vector2i:
+	for argument in OS.get_cmdline_user_args():
+		if not argument.begins_with("--size="):
+			continue
+		var raw_size := argument.trim_prefix("--size=")
+		var parts := raw_size.split("x")
+		if parts.size() != 2:
+			continue
+		var width: int = max(int(parts[0]), 320)
+		var height: int = max(int(parts[1]), 480)
+		return Vector2i(width, height)
+	return PREVIEW_SIZE

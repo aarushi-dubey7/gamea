@@ -248,7 +248,13 @@ def test_phone_page_routes_players() -> None:
     assert player_from_path("/p1", {}) == 1
     assert player_from_path("/p2", {}) == 2
     assert player_from_path("/", {"player": ["2"]}) == 2
-    assert "DeviceOrientationEvent" in phone_page_html(1, 8765)
+    html = phone_page_html(1, 8765)
+    assert "DeviceOrientationEvent" in html
+    assert "Tap Enable Motion to connect." in html
+    assert 'result !== "granted"' in html
+    assert "Motion permission denied" in html
+    assert "motionDenied ? \"Motion denied; gesture buttons connected.\"" in html
+    assert "connect();" in html
 
 
 def test_phone_qr_paths_and_png_generation() -> None:

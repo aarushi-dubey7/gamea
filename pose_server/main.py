@@ -17,7 +17,7 @@ from .phone_motion import MotionInputHub, PhonePageServer, local_network_host
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Motion Sports phone input server")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", default=8765, type=int)
     parser.add_argument("--phone-host", default="0.0.0.0")
     parser.add_argument("--phone-port", default=8766, type=int)

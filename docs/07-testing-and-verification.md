@@ -1,5 +1,7 @@
 # Testing And Verification Plan
 
+The controller direction has pivoted to QR-paired iPhone browser input. Webcam pose tests below describe the existing legacy prototype. Use [QR Phone Controller Design And QA](./12-qr-phone-controller-qa.md) for the phone-controller integration gates, iOS permission checks, LAN/HTTPS caveats, and manual test matrix.
+
 ## Main Risk Areas
 
 - Webcam tracking is noisy or delayed.
@@ -93,4 +95,3 @@ Run after each milestone:
 - Arcade score completes a match.
 - Disconnecting Python does not crash Godot.
 - README explains how to run both processes.
-

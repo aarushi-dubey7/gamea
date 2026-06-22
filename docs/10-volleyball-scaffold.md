@@ -5,10 +5,12 @@
 Volleyball is planned as low-poly arcade 2v2. The first scaffold is intentionally small:
 
 - primitive court, net, posts, four player markers, and ball marker
+- simple arcing ball marker that moves between team receive zones
 - state outline for `serve_ready`, `rally`, `team_touch_1`, `team_touch_2`, `team_touch_3`, and `point_ended`
 - 2v2 assignment data for one human plus AI teammate against two AI opponents
 - same-team two-human assignment for local cooperative volleyball
 - gesture entry points that consume the existing Python pose event dictionary
+- keyboard fallback actions for serve, bump, set, spike, and block
 
 Full volleyball physics, player movement, rotations, blocking collisions, and scoring rules are left for later gameplay work.
 
@@ -50,7 +52,7 @@ The next gameplay pass can attach camera ownership, input source, avatar scene, 
 
 ```text
 serve_ready
-  -> serve gesture
+  -> serve gesture or Space
 rally
   -> first valid team contact
 team_touch_1
@@ -65,6 +67,41 @@ serve_ready
 ```
 
 The scaffold tracks `active_team` and `team_touch_count`. A fourth touch awards the point to the opposing team.
+
+The playable placeholder now uses the same states during a rally:
+
+- serve starts from the serving side and sends the marker over the net
+- each receiving team starts at touch count 0
+- bump/set/spike advance `team_touch_1`, `team_touch_2`, and `team_touch_3`
+- spike or a third touch sends the marker across the net
+- after a short deterministic rally cap, the last attacking team wins the point and the game returns to `serve_ready`
+
+## Keyboard Controls
+
+The volleyball preview has keyboard fallback controls for local development:
+
+```text
+Space  serve
+B      bump
+S      set
+K      spike
+L      block
+```
+
+`serve` reuses the shared Space action. The other volleyball controls use volleyball-specific input actions so tennis internals can stay unchanged.
+
+## Placeholder Rally AI
+
+The current team model remains:
+
+```text
+Team A: human_1, ai_teammate
+Team B: ai_opponent_1, ai_opponent_2
+```
+
+When the ball reaches Team A, the human can touch it with bump/set/spike/block. If the human does not act, the AI teammate continues with a bump, set, and spike sequence. Team B is fully AI-controlled and responds with the same placeholder sequence.
+
+This is intentionally not volleyball strategy yet. The AI does not position, choose tactical shots, read player intent, or collide with the ball. It only keeps the arcade scaffold moving so bump/set/spike timing and state transitions can be tested.
 
 ## Pose Event Reuse
 
@@ -104,8 +141,8 @@ The Python pose server should continue to emit only completed gameplay gestures 
 ## Next Gameplay Steps
 
 1. Add a sport selection flow that can instantiate tennis or volleyball without changing `Main.tscn` manually.
-2. Convert the volleyball ball marker into a simple physics body with arcade trajectories.
+2. Replace marker interpolation with a simple physics body once gameplay timing is proven.
 3. Add broad intent zones for bump, set, spike, and block timing.
 4. Add AI teammate positioning and opponent returns using the team slot data.
 5. Add volleyball scoring and serve alternation.
-6. Add keyboard fallback actions for volleyball gestures for development and tests.
+6. Add actual two-human same-team input routing.

@@ -21,6 +21,21 @@ const TEAM_B := "team_b"
 const ASSIGNMENT_SINGLE_PLAYER := "single_player_player_plus_ai"
 const ASSIGNMENT_TWO_HUMANS_SAME_TEAM := "two_humans_same_team"
 const VOLLEYBALL_GESTURES := ["serve", "bump", "set", "spike", "block"]
+const PLAYER_ACTIONS := {
+	"serve": "serve",
+	"volleyball_bump": "bump",
+	"volleyball_set": "set",
+	"volleyball_spike": "spike",
+	"volleyball_block": "block",
+}
+const TEAM_SIDE := {
+	TEAM_A: 1.0,
+	TEAM_B: -1.0,
+}
+const AI_CONTACT_DELAY := 0.65
+const POINT_RESET_DELAY := 1.2
+const BALL_FLIGHT_TIME := 0.9
+const MAX_RALLY_CROSSES := 8
 
 @export var build_preview_on_ready := true
 
@@ -34,6 +49,17 @@ var team_b_score := 0
 var teams := {}
 var _status_label: Label
 var _last_gesture := "none"
+var _ball_marker: MeshInstance3D
+var _ball_start := Vector3.ZERO
+var _ball_target := Vector3.ZERO
+var _ball_progress := 1.0
+var _ball_flight_time := BALL_FLIGHT_TIME
+var _ball_target_team := TEAM_B
+var _ball_last_team := TEAM_A
+var _ball_in_flight := false
+var _ai_timer := -1.0
+var _point_reset_timer := -1.0
+var _rally_crosses := 0
 
 
 func _ready() -> void:
@@ -41,6 +67,37 @@ func _ready() -> void:
 	if build_preview_on_ready:
 		_build_court()
 	_set_state(State.SERVE_READY, "Volleyball 2v2 scaffold ready")
+
+
+func _process(delta: float) -> void:
+	if _ball_in_flight:
+		_update_ball_flight(delta)
+	if _ai_timer >= 0.0:
+		_ai_timer -= delta
+		if _ai_timer <= 0.0:
+			_ai_timer = -1.0
+			_perform_ai_contact()
+	if _point_reset_timer >= 0.0:
+		_point_reset_timer -= delta
+		if _point_reset_timer <= 0.0:
+			_point_reset_timer = -1.0
+			reset_for_next_serve()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	for action in PLAYER_ACTIONS:
+		if event.is_action_pressed(action):
+			handle_gesture_event({
+				"gesture": PLAYER_ACTIONS[action],
+				"confidence": 1.0,
+				"power": 0.75,
+				"direction": 0.0,
+			})
+			get_viewport().set_input_as_handled()
+			return
+
 
 func start_placeholder() -> void:
 	enabled = true
@@ -92,15 +149,19 @@ func handle_gesture_event(event: Dictionary) -> void:
 	match gesture:
 		"serve":
 			if state == State.SERVE_READY:
-				active_team = serving_team
-				team_touch_count = 0
-				_set_state(State.RALLY, "Serve accepted")
+				_start_serve(gesture)
 			else:
 				_emit_status("Serve ignored outside serve_ready")
 		"bump", "set", "spike":
-			_record_team_touch(active_team, gesture)
+			if _human_can_touch():
+				_perform_contact(active_team, gesture, true)
+			else:
+				_emit_status("%s queued for %s" % [gesture.capitalize(), _team_label(active_team)])
 		"block":
-			_set_state(State.RALLY, "Block placeholder")
+			if state != State.SERVE_READY and state != State.POINT_ENDED:
+				_perform_block()
+			else:
+				_emit_status("Block ignored outside rally")
 
 
 func end_point(winning_team: String) -> void:
@@ -110,11 +171,18 @@ func end_point(winning_team: String) -> void:
 		team_b_score += 1
 	serving_team = winning_team
 	active_team = winning_team
+	_ai_timer = -1.0
+	_ball_in_flight = false
 	_set_state(State.POINT_ENDED, "Point to %s" % _team_label(winning_team))
+	_point_reset_timer = POINT_RESET_DELAY
 
 
 func reset_for_next_serve() -> void:
 	team_touch_count = 0
+	_rally_crosses = 0
+	_ai_timer = -1.0
+	_ball_in_flight = false
+	_place_ball_for_serve()
 	_set_state(State.SERVE_READY, "Next serve: %s" % _team_label(serving_team))
 
 
@@ -139,6 +207,123 @@ func _record_team_touch(team_id: String, gesture: String) -> void:
 			_set_state(State.TEAM_TOUCH_2, "Touch 2: %s" % gesture)
 		3:
 			_set_state(State.TEAM_TOUCH_3, "Touch 3: %s" % gesture)
+
+
+func _start_serve(gesture: String) -> void:
+	_last_gesture = gesture
+	active_team = serving_team
+	team_touch_count = 0
+	_rally_crosses = 0
+	_set_state(State.RALLY, "Serve accepted")
+	_launch_to_team(_opposing_team(serving_team), "Serve crosses the net")
+
+
+func _perform_contact(team_id: String, gesture: String, human_controlled: bool) -> void:
+	if _ball_in_flight:
+		_ball_in_flight = false
+	_last_gesture = gesture
+	_record_team_touch(team_id, gesture)
+	if state == State.POINT_ENDED:
+		return
+
+	if gesture == "spike" or team_touch_count >= 3:
+		_launch_to_team(_opposing_team(team_id), "%s sends it over" % gesture.capitalize())
+	else:
+		_schedule_next_contact(human_controlled)
+
+
+func _perform_block() -> void:
+	_last_gesture = "block"
+	team_touch_count = 0
+	_set_state(State.RALLY, "Block redirects the attack")
+	_launch_to_team(_opposing_team(active_team), "Block sends it back")
+
+
+func _schedule_next_contact(human_controlled := false) -> void:
+	if _team_has_human(active_team) and human_controlled and team_touch_count < 2:
+		_ai_timer = AI_CONTACT_DELAY
+	elif not _team_has_human(active_team) or team_touch_count > 1:
+		_ai_timer = AI_CONTACT_DELAY
+	else:
+		_ai_timer = AI_CONTACT_DELAY * 1.7
+
+
+func _perform_ai_contact() -> void:
+	if state == State.SERVE_READY or state == State.POINT_ENDED or _ball_in_flight:
+		return
+	var gesture := _next_ai_gesture()
+	_perform_contact(active_team, gesture, false)
+
+
+func _next_ai_gesture() -> String:
+	match team_touch_count:
+		0:
+			return "bump"
+		1:
+			return "set"
+	return "spike"
+
+
+func _launch_to_team(target_team: String, message: String) -> void:
+	_ai_timer = -1.0
+	_ball_last_team = active_team
+	_ball_target_team = target_team
+	_ball_start = _ball_marker.position if _ball_marker != null else _serve_position(active_team)
+	_ball_target = _receive_position(target_team)
+	_ball_progress = 0.0
+	_ball_flight_time = BALL_FLIGHT_TIME
+	_ball_in_flight = true
+	_rally_crosses += 1
+	_set_state(State.RALLY, message)
+
+
+func _update_ball_flight(delta: float) -> void:
+	_ball_progress = minf(_ball_progress + delta / _ball_flight_time, 1.0)
+	var flat_position := _ball_start.lerp(_ball_target, _ball_progress)
+	var arc_height := sin(_ball_progress * PI) * 2.4
+	if _ball_marker != null:
+		_ball_marker.position = flat_position + Vector3(0.0, arc_height, 0.0)
+	if _ball_progress >= 1.0:
+		_complete_ball_flight()
+
+
+func _complete_ball_flight() -> void:
+	_ball_in_flight = false
+	active_team = _ball_target_team
+	team_touch_count = 0
+	if _rally_crosses >= MAX_RALLY_CROSSES:
+		end_point(_ball_last_team)
+		return
+	if _team_has_human(active_team):
+		_set_state(State.RALLY, "%s receive: bump, set, spike, or block" % _team_label(active_team))
+		_ai_timer = AI_CONTACT_DELAY * 1.8
+	else:
+		_set_state(State.RALLY, "%s AI receive" % _team_label(active_team))
+		_ai_timer = AI_CONTACT_DELAY
+
+
+func _human_can_touch() -> bool:
+	return state != State.SERVE_READY and state != State.POINT_ENDED and not _ball_in_flight and _team_has_human(active_team)
+
+
+func _team_has_human(team_id: String) -> bool:
+	for slot in teams.get(team_id, []):
+		if bool(slot.get("human_controlled", false)):
+			return true
+	return false
+
+
+func _place_ball_for_serve() -> void:
+	if _ball_marker != null:
+		_ball_marker.position = _serve_position(serving_team)
+
+
+func _serve_position(team_id: String) -> Vector3:
+	return Vector3(-1.2, 1.2, 6.2 * float(TEAM_SIDE[team_id]))
+
+
+func _receive_position(team_id: String) -> Vector3:
+	return Vector3(randf_range(-1.4, 1.4), 1.0, 3.8 * float(TEAM_SIDE[team_id]))
 
 
 func _build_court() -> void:
@@ -173,9 +358,10 @@ func _add_ball_marker() -> void:
 	sphere.radius = 0.24
 	sphere.height = 0.48
 	ball.mesh = sphere
-	ball.position = Vector3(0.0, 1.2, 4.0)
+	ball.position = _serve_position(serving_team)
 	ball.material_override = _material(Color(0.95, 0.92, 0.78))
 	add_child(ball)
+	_ball_marker = ball
 
 
 func _add_box(node_name: String, size: Vector3, position: Vector3, color: Color) -> void:

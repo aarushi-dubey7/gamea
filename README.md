@@ -65,3 +65,19 @@ Run checks:
 .conda-env/bin/python -m pytest -q
 godot --headless --path godot --scene res://scenes/Main.tscn --quit-after 1
 ```
+
+## Tennis MVP Playtest
+
+The current Godot scene loads directly into single-player arcade tennis against an AI opponent. The match uses the arcade scoring values from `config/game_settings.json`; by default it is first to 7 points.
+
+Keyboard fallback controls:
+
+- `Space`: serve from `serve_ready`; after match end, starts a new match.
+- `A` / `D`: aim left or right and move the player avatar laterally.
+- `F`: forehand return.
+- `B`: backhand return.
+- `R`: reset the match at any time.
+
+Webcam pose events use the same match loop: `serve`, `forehand`, and `backhand` gestures are accepted from the Python pose server. If the pose server is not connected, the keyboard controls remain fully playable.
+
+Rally rules are intentionally arcade-simple. Serve with `Space`, wait for the AI return to cross onto the player side, then hit with `F` or `B` while the ball is near the baseline hitting zone. The HUD shows pose status, score, current state, aim, target side, bounce count, and timing feedback. A moving target marker, ball trail, and impact pulse provide basic visual feedback for serve, bounce, hit, miss, and point outcomes.

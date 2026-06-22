@@ -1,12 +1,26 @@
 from __future__ import annotations
 
-import cv2
+from collections.abc import Callable
 
 
-def list_available_cameras(max_index: int = 6) -> list[int]:
+CaptureFactory = Callable[[int], object]
+
+
+def _cv2():
+    import cv2
+
+    return cv2
+
+
+def list_available_cameras(
+    max_index: int = 6,
+    *,
+    capture_factory: CaptureFactory | None = None,
+) -> list[int]:
+    factory = capture_factory or _cv2().VideoCapture
     available: list[int] = []
     for index in range(max_index):
-        capture = cv2.VideoCapture(index)
+        capture = factory(index)
         try:
             if capture.isOpened():
                 available.append(index)
@@ -15,8 +29,14 @@ def list_available_cameras(max_index: int = 6) -> list[int]:
     return available
 
 
-def choose_camera(default_index: int, interactive: bool = False) -> int:
-    available = list_available_cameras()
+def choose_camera(
+    default_index: int,
+    interactive: bool = False,
+    *,
+    max_index: int = 6,
+    capture_factory: CaptureFactory | None = None,
+) -> int:
+    available = list_available_cameras(max_index=max_index, capture_factory=capture_factory)
     if not available:
         return default_index
     if not interactive:
@@ -33,3 +53,11 @@ def choose_camera(default_index: int, interactive: bool = False) -> int:
         raise ValueError(f"Camera {selected} is not available")
     return selected
 
+
+def open_camera(index: int, *, width: int = 1280, height: int = 720, fps: int = 30):
+    cv2 = _cv2()
+    capture = cv2.VideoCapture(index)
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    capture.set(cv2.CAP_PROP_FPS, fps)
+    return capture

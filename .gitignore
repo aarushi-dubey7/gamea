@@ -17,4 +17,4 @@ godot/export_presets.cfg
 # Local captures and generated debug output
 captures/
 logs/
-
+preview/

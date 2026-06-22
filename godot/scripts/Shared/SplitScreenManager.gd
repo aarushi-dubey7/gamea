@@ -5,11 +5,19 @@ class_name SplitScreenManager
 
 var player_one_camera: Camera3D
 var player_two_camera: Camera3D
+var _original_parent_one: Node
+var _original_parent_two: Node
+var _split_layer: CanvasLayer
+var _root_control: Control
+var _viewport_one: SubViewport
+var _viewport_two: SubViewport
 
 
 func configure(camera_one: Camera3D, camera_two: Camera3D, enabled: bool) -> void:
 	player_one_camera = camera_one
 	player_two_camera = camera_two
+	_original_parent_one = camera_one.get_parent() if camera_one != null else null
+	_original_parent_two = camera_two.get_parent() if camera_two != null else null
 	two_player_enabled = enabled
 	_apply_layout()
 
@@ -24,15 +32,80 @@ func _apply_layout() -> void:
 		return
 
 	if not two_player_enabled:
+		_teardown_split_view()
 		player_one_camera.current = true
 		player_one_camera.set_cull_mask_value(1, true)
 		if player_two_camera != null:
 			player_two_camera.current = false
 		return
 
-	# Viewport wiring will move to SubViewports when the full UI shell lands.
-	# For now this keeps the split-screen decision explicit in the runtime.
+	_setup_split_view()
 	player_one_camera.current = true
-	if player_two_camera != null:
-		player_two_camera.current = false
+	player_one_camera.set_cull_mask_value(1, true)
+	if player_two_camera == null:
+		return
+	player_two_camera.current = true
+	player_two_camera.set_cull_mask_value(1, true)
 
+
+func _setup_split_view() -> void:
+	if _split_layer == null:
+		_split_layer = CanvasLayer.new()
+		_split_layer.name = "SplitScreenPreview"
+		_split_layer.layer = -1
+		add_child(_split_layer)
+
+	if _root_control == null:
+		_root_control = Control.new()
+		_root_control.name = "VerticalSplitRoot"
+		_root_control.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_split_layer.add_child(_root_control)
+
+	if _viewport_one == null:
+		_viewport_one = _add_viewport_panel("PlayerOneViewport", 0.0, 0.5)
+	if _viewport_two == null:
+		_viewport_two = _add_viewport_panel("PlayerTwoViewport", 0.5, 1.0)
+
+	var shared_world := get_viewport().world_3d
+	_viewport_one.world_3d = shared_world
+	_viewport_two.world_3d = shared_world
+
+	if player_one_camera.get_parent() != _viewport_one:
+		player_one_camera.reparent(_viewport_one, true)
+	if player_two_camera != null and player_two_camera.get_parent() != _viewport_two:
+		player_two_camera.reparent(_viewport_two, true)
+
+
+func _add_viewport_panel(panel_name: String, anchor_left: float, anchor_right: float) -> SubViewport:
+	var container := SubViewportContainer.new()
+	container.name = "%sContainer" % panel_name
+	container.stretch = true
+	container.anchor_left = anchor_left
+	container.anchor_right = anchor_right
+	container.anchor_top = 0.0
+	container.anchor_bottom = 1.0
+	container.offset_left = 0.0
+	container.offset_right = 0.0
+	container.offset_top = 0.0
+	container.offset_bottom = 0.0
+	_root_control.add_child(container)
+
+	var viewport := SubViewport.new()
+	viewport.name = panel_name
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.physics_object_picking = false
+	container.add_child(viewport)
+	return viewport
+
+
+func _teardown_split_view() -> void:
+	if player_one_camera != null and _original_parent_one != null and player_one_camera.get_parent() != _original_parent_one:
+		player_one_camera.reparent(_original_parent_one, true)
+	if player_two_camera != null and _original_parent_two != null and player_two_camera.get_parent() != _original_parent_two:
+		player_two_camera.reparent(_original_parent_two, true)
+	if _split_layer != null:
+		_split_layer.queue_free()
+	_split_layer = null
+	_root_control = null
+	_viewport_one = null
+	_viewport_two = null

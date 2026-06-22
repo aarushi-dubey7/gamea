@@ -25,6 +25,8 @@ Motion Sports is a planned Godot 4 + Python webcam sports game inspired by the i
 - [Assets Plan](./docs/06-assets-plan.md)
 - [Testing And Verification Plan](./docs/07-testing-and-verification.md)
 - [Blockers And Open Questions](./docs/08-blockers-and-open-questions.md)
+- [Preview Instructions](./docs/09-preview.md)
+- [Volleyball Scaffold](./docs/10-volleyball-scaffold.md)
 
 ## Recommended First Implementation Target
 
@@ -42,13 +44,19 @@ Build keyboard-driven tennis in Godot before webcam control. That proves the ral
 Start the simulated pose server:
 
 ```sh
-.conda-env/bin/python -m pose_server.main --simulate
+scripts/run_pose_server.sh
 ```
 
 Open the Godot project:
 
 ```sh
-godot --path godot
+scripts/run_godot.sh
+```
+
+Capture a preview screenshot without opening the Godot editor:
+
+```sh
+scripts/capture_godot_preview.sh
 ```
 
 Run checks:

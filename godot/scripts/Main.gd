@@ -16,12 +16,14 @@ func _ready() -> void:
 	tennis_game.status_changed.connect(_on_game_status_changed)
 	tennis_game.set_status_label(status_label)
 	tennis_game.apply_settings(game_config.settings)
-	split_screen_manager.configure(player_one_camera, player_two_camera, false)
+	var multiplayer: Dictionary = game_config.settings.get("multiplayer", {})
+	var split_enabled := bool(multiplayer.get("two_player", false)) and str(multiplayer.get("split_screen", "")) == "vertical"
+	split_screen_manager.configure(player_one_camera, player_two_camera, split_enabled)
 	_on_connection_changed("connecting")
 
 
 func _on_connection_changed(status: String) -> void:
-	status_label.text = "Pose server: %s\nSpace serve | F forehand | B backhand | A/D aim" % status
+	tennis_game.handle_pose_connection_status(status)
 
 
 func _on_game_status_changed(status: String) -> void:

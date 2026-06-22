@@ -1,6 +1,12 @@
+from pose_server.camera_devices import choose_camera, list_available_cameras
 from pose_server.events import GestureEvent
 from pose_server.landmarks import LandmarkPoint, PoseFrame
-from pose_server.settings import camera_default_index, stream_debug_pose_to_godot
+from pose_server.settings import (
+    camera_default_index,
+    camera_selection_is_interactive,
+    debug_pose_hz,
+    stream_debug_pose_to_godot,
+)
 from pose_server.tennis_gestures import RightHandTennisGestureDetector, debug_pose_event
 
 
@@ -28,6 +34,23 @@ def test_stream_debug_pose_setting_defaults_true() -> None:
     assert stream_debug_pose_to_godot({"camera": {"stream_debug_pose_to_godot": False}}) is False
 
 
+def test_debug_pose_hz_is_clamped() -> None:
+    assert debug_pose_hz({}) == 8.0
+    assert debug_pose_hz({"camera": {"debug_pose_hz": 0}}) == 1.0
+    assert debug_pose_hz({"camera": {"debug_pose_hz": 120}}) == 30.0
+
+
+def test_camera_selection_mode_reads_settings() -> None:
+    assert camera_selection_is_interactive({"camera": {"selection": "user_select"}}) is True
+    assert camera_selection_is_interactive({"camera": {"selection": "default"}}) is False
+
+
+def test_camera_helpers_choose_default_or_first_available() -> None:
+    assert list_available_cameras(max_index=4, capture_factory=_capture_factory({1, 3})) == [1, 3]
+    assert choose_camera(3, max_index=4, capture_factory=_capture_factory({1, 3})) == 3
+    assert choose_camera(0, max_index=4, capture_factory=_capture_factory({1, 3})) == 1
+
+
 def test_right_hand_forehand_detection() -> None:
     detector = RightHandTennisGestureDetector(cooldown_seconds=0.0)
     first = _pose_frame(wrist_x=0.70, wrist_y=0.50, timestamp=10.0)
@@ -43,6 +66,48 @@ def test_right_hand_forehand_detection() -> None:
     assert event.hand == "right"
 
 
+def test_right_hand_backhand_detection() -> None:
+    detector = RightHandTennisGestureDetector(cooldown_seconds=0.0)
+    first = _pose_frame(wrist_x=0.36, wrist_y=0.50, timestamp=20.0)
+    second = _pose_frame(wrist_x=0.51, wrist_y=0.50, timestamp=20.06)
+    third = _pose_frame(wrist_x=0.66, wrist_y=0.50, timestamp=20.12)
+
+    assert detector.update(first) is None
+    assert detector.update(second) is None
+    event = detector.update(third)
+
+    assert event is not None
+    assert event.gesture == "backhand"
+    assert event.hand == "right"
+
+
+def test_right_hand_serve_detection() -> None:
+    detector = RightHandTennisGestureDetector(cooldown_seconds=0.0)
+    first = _pose_frame(wrist_x=0.59, wrist_y=0.42, elbow_y=0.39, timestamp=30.0)
+    second = _pose_frame(wrist_x=0.58, wrist_y=0.30, elbow_y=0.35, timestamp=30.06)
+    third = _pose_frame(wrist_x=0.57, wrist_y=0.20, elbow_y=0.32, timestamp=30.12)
+
+    assert detector.update(first) is None
+    assert detector.update(second) is None
+    event = detector.update(third)
+
+    assert event is not None
+    assert event.gesture == "serve"
+    assert event.hand == "right"
+
+
+def test_right_hand_detector_ignores_slow_or_low_visibility_frames() -> None:
+    slow_detector = RightHandTennisGestureDetector(cooldown_seconds=0.0)
+    assert slow_detector.update(_pose_frame(wrist_x=0.50, wrist_y=0.50, timestamp=40.0)) is None
+    assert slow_detector.update(_pose_frame(wrist_x=0.52, wrist_y=0.50, timestamp=40.3)) is None
+    assert slow_detector.update(_pose_frame(wrist_x=0.54, wrist_y=0.50, timestamp=40.6)) is None
+
+    hidden_detector = RightHandTennisGestureDetector(cooldown_seconds=0.0)
+    assert hidden_detector.update(_pose_frame(wrist_x=0.70, wrist_y=0.50, timestamp=50.0, visibility=0.4)) is None
+    assert hidden_detector.update(_pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=50.06, visibility=0.4)) is None
+    assert hidden_detector.update(_pose_frame(wrist_x=0.40, wrist_y=0.50, timestamp=50.12, visibility=0.4)) is None
+
+
 def test_debug_pose_event_shape() -> None:
     event = debug_pose_event(_pose_frame(wrist_x=0.55, wrist_y=0.50, timestamp=12.0))
 
@@ -50,15 +115,38 @@ def test_debug_pose_event_shape() -> None:
     assert event["right_wrist"] is not None
 
 
-def _pose_frame(wrist_x: float, wrist_y: float, timestamp: float) -> PoseFrame:
+def _pose_frame(
+    wrist_x: float,
+    wrist_y: float,
+    timestamp: float,
+    *,
+    elbow_y: float = 0.48,
+    visibility: float = 0.95,
+) -> PoseFrame:
     return PoseFrame(
         landmarks={
-            "right_wrist": LandmarkPoint(wrist_x, wrist_y, -0.1, 0.95),
-            "right_elbow": LandmarkPoint(0.62, 0.48, -0.1, 0.95),
-            "right_shoulder": LandmarkPoint(0.62, 0.36, -0.1, 0.95),
-            "left_shoulder": LandmarkPoint(0.38, 0.36, -0.1, 0.95),
-            "right_hip": LandmarkPoint(0.58, 0.70, -0.1, 0.95),
+            "right_wrist": LandmarkPoint(wrist_x, wrist_y, -0.1, visibility),
+            "right_elbow": LandmarkPoint(0.62, elbow_y, -0.1, visibility),
+            "right_shoulder": LandmarkPoint(0.62, 0.36, -0.1, visibility),
+            "left_shoulder": LandmarkPoint(0.38, 0.36, -0.1, visibility),
+            "right_hip": LandmarkPoint(0.58, 0.70, -0.1, visibility),
         },
         timestamp=timestamp,
         fps=30.0,
     )
+
+
+class _FakeCapture:
+    def __init__(self, available: bool) -> None:
+        self.available = available
+        self.released = False
+
+    def isOpened(self) -> bool:
+        return self.available
+
+    def release(self) -> None:
+        self.released = True
+
+
+def _capture_factory(available_indexes: set[int]):
+    return lambda index: _FakeCapture(index in available_indexes)

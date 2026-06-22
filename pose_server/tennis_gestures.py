@@ -17,17 +17,18 @@ class WristSample:
 class RightHandTennisGestureDetector:
     def __init__(self, cooldown_seconds: float = 0.45) -> None:
         self.cooldown_seconds = cooldown_seconds
-        self._samples: deque[WristSample] = deque(maxlen=8)
+        self._samples: deque[WristSample] = deque(maxlen=10)
         self._last_emit = 0.0
 
     def update(self, frame: PoseFrame) -> GestureEvent | None:
         wrist = frame.point("right_wrist")
+        elbow = frame.point("right_elbow")
         shoulder = frame.point("right_shoulder")
         left_shoulder = frame.point("left_shoulder")
         hip = frame.point("right_hip")
-        if wrist is None or shoulder is None or left_shoulder is None or hip is None:
+        if wrist is None or elbow is None or shoulder is None or left_shoulder is None or hip is None:
             return None
-        if min(wrist.visibility, shoulder.visibility, left_shoulder.visibility, hip.visibility) < 0.55:
+        if min(wrist.visibility, elbow.visibility, shoulder.visibility, left_shoulder.visibility, hip.visibility) < 0.55:
             return None
 
         self._samples.append(WristSample(wrist, frame.timestamp))
@@ -45,16 +46,20 @@ class RightHandTennisGestureDetector:
         shoulder_width = max(abs(left_shoulder.x - shoulder.x), 0.08)
         normalized_dx = dx / shoulder_width
 
-        if speed < 1.2:
+        if speed < 1.15:
             return None
 
         confidence = min(1.0, max(0.55, speed / 4.0))
         power = min(1.0, max(0.25, speed / 3.2))
         direction = max(-1.0, min(1.0, normalized_dx))
+        now = monotonic()
 
-        # Image coordinates have y increasing downward. Above shoulder usually means serve intent.
-        if wrist.y < shoulder.y - 0.08 and abs(dy) > 0.05:
-            self._last_emit = monotonic()
+        # Image coordinates have y increasing downward. A serve is an overhead swing:
+        # the wrist is above the shoulder and the recent path has meaningful vertical travel.
+        overhead = wrist.y < shoulder.y - 0.10 and elbow.y < shoulder.y + 0.10
+        vertical_swing = abs(dy) > 0.08 and abs(dy) > abs(dx) * 0.55
+        if overhead and vertical_swing:
+            self._last_emit = now
             return GestureEvent.tennis(
                 "serve",
                 hand="right",
@@ -63,11 +68,13 @@ class RightHandTennisGestureDetector:
                 confidence=confidence,
             )
 
-        lower_bound = shoulder.y + 0.35
-        if not shoulder.y <= wrist.y <= lower_bound:
+        lower_bound = min(hip.y, shoulder.y + 0.38)
+        in_hitting_zone = shoulder.y - 0.02 <= wrist.y <= lower_bound
+        horizontal_swing = abs(dx) > shoulder_width * 0.45 and abs(dx) > abs(dy) * 1.25
+        if not in_hitting_zone or not horizontal_swing:
             return None
 
-        self._last_emit = monotonic()
+        self._last_emit = now
         gesture = "forehand" if dx < 0 else "backhand"
         return GestureEvent.tennis(
             gesture,
@@ -101,4 +108,3 @@ def _point_dict(point: LandmarkPoint | None) -> dict[str, float] | None:
         "z": point.z,
         "visibility": point.visibility,
     }
-

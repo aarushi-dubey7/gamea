@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3 uid="uid://volleyball_preview"]
+
+[ext_resource type="Script" path="res://scripts/Volleyball/VolleyballGame.gd" id="1_volleyball"]
+
+[node name="VolleyballPreview" type="Node3D"]
+script = ExtResource("1_volleyball")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 9, 15)
+current = true
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.707107, -0.353553, 0.612372, 0, 0.866025, 0.5, -0.707107, -0.353553, 0.612372, 0, 8, 5)
+light_energy = 2.0

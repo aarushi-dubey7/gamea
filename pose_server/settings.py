@@ -19,6 +19,18 @@ def camera_default_index(settings: dict[str, Any]) -> int:
     return int(camera_settings.get("default_index", 0))
 
 
+def camera_selection_is_interactive(settings: dict[str, Any]) -> bool:
+    camera_settings = settings.get("camera", {})
+    selection = str(camera_settings.get("selection", "default")).lower()
+    return selection in {"prompt", "select", "user_select", "interactive"}
+
+
 def stream_debug_pose_to_godot(settings: dict[str, Any]) -> bool:
     camera_settings = settings.get("camera", {})
     return bool(camera_settings.get("stream_debug_pose_to_godot", True))
+
+
+def debug_pose_hz(settings: dict[str, Any]) -> float:
+    camera_settings = settings.get("camera", {})
+    value = float(camera_settings.get("debug_pose_hz", 8.0))
+    return max(1.0, min(30.0, value))

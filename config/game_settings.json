@@ -16,7 +16,8 @@
   "camera": {
     "selection": "user_select",
     "default_index": 0,
-    "stream_debug_pose_to_godot": true
+    "stream_debug_pose_to_godot": true,
+    "debug_pose_hz": 8
   },
   "multiplayer": {
     "single_player_vs_ai": true,
@@ -41,4 +42,3 @@
     "performance_goal": "Godot 60 FPS with Python pose tracking at 20 FPS or better"
   }
 }
-

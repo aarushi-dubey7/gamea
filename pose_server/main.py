@@ -3,9 +3,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from .camera_pose_source import CameraPoseEventSource
 from .simulated_gestures import SimulatedGestureSource
-from .settings import camera_default_index, load_settings, stream_debug_pose_to_godot
+from .settings import (
+    camera_default_index,
+    camera_selection_is_interactive,
+    debug_pose_hz,
+    load_settings,
+    stream_debug_pose_to_godot,
+)
 from .websocket_server import GestureWebSocketServer
 
 
@@ -34,10 +39,13 @@ async def async_main() -> None:
     if args.simulate:
         source = SimulatedGestureSource()
     else:
+        from .camera_pose_source import CameraPoseEventSource
+
         source = CameraPoseEventSource(
             default_camera=camera_default_index(settings),
-            select_camera=args.select_camera,
+            select_camera=args.select_camera or camera_selection_is_interactive(settings),
             stream_debug_pose=stream_debug_pose_to_godot(settings),
+            debug_pose_hz=debug_pose_hz(settings),
         )
         await source.start()
 

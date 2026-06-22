@@ -2,6 +2,9 @@ extends Node3D
 
 const TennisGameScene := preload("res://scripts/TennisGame.gd")
 const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd")
+const AvatarCatalog := preload("res://scripts/Shared/AvatarCatalog.gd")
+const PrimitiveAvatarFactory := preload("res://assets/quaternius/universal_base_characters/PrimitiveAvatarFactory.gd")
+const QrCodeTexture := preload("res://scripts/Shared/QrCodeTexture.gd")
 
 const SPORT_TENNIS := "tennis"
 const SPORT_VOLLEYBALL := "volleyball"
@@ -20,18 +23,36 @@ const SPORT_VOLLEYBALL := "volleyball"
 @onready var loading_hint: Label = $LoadingLayer/LoadingContent/LoadingHint
 
 var _selected_sport := SPORT_TENNIS
+var _selected_avatar_id := ""
+var _avatar_options := []
 var _player_count := 1
 var _vertical_split_screen := false
 var _active_game: Node
 var _sport_buttons: Dictionary = {}
+var _avatar_buttons: Dictionary = {}
 var _player_buttons: Dictionary = {}
+var _setup_scroll: ScrollContainer
+var _setup_layout: GridContainer
+var _mode_panel: PanelContainer
+var _pairing_panel: PanelContainer
+var _avatar_preview_viewport: SubViewport
+var _avatar_preview_name: Label
+var _avatar_preview_details: Label
+var _avatar_preview_swatches: HBoxContainer
 var _split_button: Button
 var _launch_button: Button
+var _hud_actions: HBoxContainer
+var _restart_button: Button
+var _menu_button: Button
 var _status_badge: Label
 var _pairing_status_labels := {}
 var _pairing_url_labels := {}
 var _pairing_orientation_labels := {}
 var _pairing_qr_labels := {}
+var _pairing_qr_messages := {}
+var _pairing_qr_requests := {}
+var _pairing_qr_image_urls := {}
+var _pairing_qr_sources := {}
 var _last_orientation_by_player := {
 	1: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
 	2: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
@@ -45,6 +66,7 @@ func _ready() -> void:
 	status_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
 	status_label.add_theme_constant_override("shadow_offset_x", 1)
 	status_label.add_theme_constant_override("shadow_offset_y", 1)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show_loading_step(8.0, "Loading match settings")
 	motion_input_client.gesture_received.connect(_on_gesture_received)
 	motion_input_client.motion_received.connect(_on_motion_received)
@@ -55,6 +77,7 @@ func _ready() -> void:
 	_show_loading_step(48.0, "Preparing sport picker")
 	_build_shell_arena()
 	_build_shell_ui()
+	_build_hud_actions()
 	_apply_shell_state()
 	_show_loading_step(72.0, "Building courts")
 	_frame_preview_cameras()
@@ -64,10 +87,19 @@ func _ready() -> void:
 	_finish_loading()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_SIZE_CHANGED:
+		_update_setup_layout()
+		_update_hud_layout()
+
+
 func _load_defaults() -> void:
 	var settings: Dictionary = game_config.settings
 	var sports: Dictionary = settings.get("sports", {})
 	_selected_sport = str(sports.get("default", SPORT_TENNIS))
+	_avatar_options = AvatarCatalog.all()
+	var player: Dictionary = settings.get("player", {})
+	_selected_avatar_id = AvatarCatalog.resolve_avatar_id(str(player.get("avatar_id", AvatarCatalog.default_avatar_id())))
 	var multiplayer: Dictionary = settings.get("multiplayer", {})
 	if multiplayer.has("single_player_vs_ai"):
 		_player_count = 1 if bool(multiplayer.get("single_player_vs_ai", true)) else 2
@@ -79,17 +111,33 @@ func _load_defaults() -> void:
 func _build_shell_ui() -> void:
 	shell_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 
+	_setup_scroll = ScrollContainer.new()
+	_setup_scroll.name = "SetupScroll"
+	_setup_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_setup_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_setup_scroll.set("horizontal_scroll_mode", 0)
+	shell_root.add_child(_setup_scroll)
+
+	_setup_layout = GridContainer.new()
+	_setup_layout.name = "SetupGrid"
+	_setup_layout.columns = 2
+	_setup_layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setup_layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_setup_layout.add_theme_constant_override("h_separation", 22)
+	_setup_layout.add_theme_constant_override("v_separation", 18)
+	_setup_scroll.add_child(_setup_layout)
+
 	var panel := PanelContainer.new()
 	panel.name = "ModePanel"
-	panel.anchor_left = 0.05
-	panel.anchor_top = 0.08
-	panel.anchor_right = 0.45
-	panel.anchor_bottom = 0.88
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.12, 0.16, 0.82), Color(0.92, 0.96, 0.86, 0.9)))
-	shell_root.add_child(panel)
+	_setup_layout.add_child(panel)
+	_mode_panel = panel
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 16)
+	layout.add_theme_constant_override("separation", 14)
 	panel.add_child(layout)
 
 	var title := Label.new()
@@ -103,18 +151,29 @@ func _build_shell_ui() -> void:
 	layout.add_child(subtitle)
 
 	layout.add_child(_section_label("Sport"))
-	var sport_row := HBoxContainer.new()
-	sport_row.add_theme_constant_override("separation", 10)
+	var sport_row := _choice_row()
 	layout.add_child(sport_row)
 	_sport_buttons[SPORT_TENNIS] = _add_choice_button(sport_row, "Tennis", Callable(self, "_select_tennis"))
-	_sport_buttons[SPORT_VOLLEYBALL] = _add_choice_button(sport_row, "Volleyball", Callable(self, "_select_volleyball"))
+	_sport_buttons[SPORT_VOLLEYBALL] = _add_choice_button(sport_row, "Volleyball Preview", Callable(self, "_select_volleyball"))
 
 	layout.add_child(_section_label("Players"))
-	var player_row := HBoxContainer.new()
-	player_row.add_theme_constant_override("separation", 10)
+	var player_row := _choice_row()
 	layout.add_child(player_row)
 	_player_buttons[1] = _add_choice_button(player_row, "1P vs AI", Callable(self, "_select_single_player"))
 	_player_buttons[2] = _add_choice_button(player_row, "2P Local", Callable(self, "_select_two_player"))
+
+	layout.add_child(_section_label("Character"))
+	layout.add_child(_build_selected_avatar_panel())
+	var avatar_row := _choice_row()
+	layout.add_child(avatar_row)
+	for avatar in _avatar_options:
+		if typeof(avatar) != TYPE_DICTIONARY:
+			continue
+		var avatar_config := avatar as Dictionary
+		var avatar_id := str(avatar_config.get("id", ""))
+		if avatar_id == "":
+			continue
+		_avatar_buttons[avatar_id] = _add_avatar_card(avatar_row, avatar_config)
 
 	layout.add_child(_section_label("View"))
 	_split_button = _add_choice_button(layout, "Vertical Split Screen", Callable(self, "_toggle_split_screen"))
@@ -132,6 +191,7 @@ func _build_shell_ui() -> void:
 	layout.add_child(_status_badge)
 
 	_build_pairing_ui()
+	_update_setup_layout()
 
 
 func _section_label(text: String) -> Label:
@@ -139,6 +199,13 @@ func _section_label(text: String) -> Label:
 	label.text = text
 	label.add_theme_font_size_override("font_size", 15)
 	return label
+
+
+func _choice_row() -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 8)
+	return row
 
 
 func _add_choice_button(parent: Node, text: String, callback: Callable) -> Button:
@@ -150,6 +217,243 @@ func _add_choice_button(parent: Node, text: String, callback: Callable) -> Butto
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
+
+
+func _build_selected_avatar_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "SelectedAvatarPanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size = Vector2(0, 170)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.12, 0.17, 0.20, 0.86), Color(0.72, 0.88, 0.84, 0.55)))
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	panel.add_child(row)
+
+	var preview := _avatar_preview_container(AvatarCatalog.get_avatar(_selected_avatar_id), Vector2(132, 150), "SelectedAvatarPreview")
+	row.add_child(preview)
+	_avatar_preview_viewport = preview.get_node("Viewport") as SubViewport
+
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 8)
+	row.add_child(copy)
+
+	var kicker := Label.new()
+	kicker.text = "Selected player"
+	kicker.add_theme_font_size_override("font_size", 13)
+	kicker.add_theme_color_override("font_color", Color(0.72, 0.85, 0.86))
+	copy.add_child(kicker)
+
+	_avatar_preview_name = Label.new()
+	_avatar_preview_name.add_theme_font_size_override("font_size", 30)
+	copy.add_child(_avatar_preview_name)
+
+	_avatar_preview_details = Label.new()
+	_avatar_preview_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_avatar_preview_details.add_theme_font_size_override("font_size", 15)
+	copy.add_child(_avatar_preview_details)
+
+	_avatar_preview_swatches = HBoxContainer.new()
+	_avatar_preview_swatches.add_theme_constant_override("separation", 6)
+	copy.add_child(_avatar_preview_swatches)
+	return panel
+
+
+func _add_avatar_card(parent: Node, avatar_config: Dictionary) -> Button:
+	var avatar_id := str(avatar_config.get("id", ""))
+	var button := Button.new()
+	button.name = "Avatar%sCard" % avatar_id.capitalize()
+	button.toggle_mode = true
+	button.text = ""
+	button.custom_minimum_size = Vector2(166, 196)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.clip_contents = true
+	button.add_theme_stylebox_override("normal", _button_card_style(Color(0.12, 0.15, 0.18, 0.88), Color(0.48, 0.58, 0.60, 0.6)))
+	button.add_theme_stylebox_override("hover", _button_card_style(Color(0.15, 0.20, 0.23, 0.94), Color(0.78, 0.92, 0.86, 0.9)))
+	button.add_theme_stylebox_override("pressed", _button_card_style(Color(0.16, 0.23, 0.24, 0.96), Color(0.88, 1.0, 0.78, 0.95)))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.pressed.connect(Callable(self, "_select_avatar").bind(avatar_id))
+	parent.add_child(button)
+
+	var layout := VBoxContainer.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layout.offset_left = 10
+	layout.offset_top = 10
+	layout.offset_right = -10
+	layout.offset_bottom = -10
+	layout.add_theme_constant_override("separation", 8)
+	button.add_child(layout)
+
+	layout.add_child(_avatar_preview_container(avatar_config, Vector2(146, 118), "Avatar%sPreview" % avatar_id.capitalize()))
+
+	var name := Label.new()
+	name.text = AvatarCatalog.avatar_name(avatar_config)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.add_theme_font_size_override("font_size", 18)
+	layout.add_child(name)
+
+	var detail := Label.new()
+	detail.text = _avatar_short_detail(avatar_config)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail.add_theme_font_size_override("font_size", 12)
+	detail.add_theme_color_override("font_color", Color(0.74, 0.82, 0.80))
+	layout.add_child(detail)
+
+	layout.add_child(_avatar_swatch_row(avatar_config, true))
+	return button
+
+
+func _avatar_preview_container(avatar_config: Dictionary, size: Vector2, node_name: String) -> SubViewportContainer:
+	var container := SubViewportContainer.new()
+	container.name = node_name
+	container.custom_minimum_size = size
+	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var viewport := SubViewport.new()
+	viewport.name = "Viewport"
+	viewport.size = Vector2i(int(size.x), int(size.y))
+	viewport.transparent_bg = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.world_3d = _avatar_preview_world()
+	container.add_child(viewport)
+	_populate_avatar_viewport(viewport, avatar_config)
+	return container
+
+
+func _avatar_preview_world() -> World3D:
+	var world := World3D.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.07, 0.12, 0.15)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.62, 0.76, 0.82)
+	environment.ambient_light_energy = 0.7
+	world.environment = environment
+	return world
+
+
+func _populate_avatar_viewport(viewport: SubViewport, avatar_config: Dictionary) -> void:
+	for child in viewport.get_children():
+		viewport.remove_child(child)
+		child.free()
+
+	var root := Node3D.new()
+	root.name = "PreviewRoot"
+	viewport.add_child(root)
+
+	var floor := MeshInstance3D.new()
+	floor.name = "PreviewFloor"
+	var floor_mesh := CylinderMesh.new()
+	floor_mesh.top_radius = 0.72
+	floor_mesh.bottom_radius = 0.72
+	floor_mesh.height = 0.035
+	floor_mesh.radial_segments = 24
+	floor.mesh = floor_mesh
+	floor.position = Vector3(0, -0.02, 0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color(0.06, 0.10, 0.12, 0.58)
+	floor_material.roughness = 0.9
+	floor_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	floor.material_override = floor_material
+	root.add_child(floor)
+
+	var avatar := PrimitiveAvatarFactory.create_avatar_from_config(
+		"CharacterPreview",
+		avatar_config,
+		_color_from_avatar(avatar_config, "uniform_color", Color(0.2, 0.45, 0.95)),
+		_color_from_avatar(avatar_config, "accent_color", Color(0.08, 0.16, 0.28)),
+		-1.0,
+		"tennis"
+	)
+	avatar.position = Vector3(0, 0, 0)
+	avatar.rotation_degrees.y = -18.0
+	root.add_child(avatar)
+
+	var light := DirectionalLight3D.new()
+	light.name = "PreviewKeyLight"
+	light.light_energy = 1.65
+	light.rotation_degrees = Vector3(-48, -28, 0)
+	root.add_child(light)
+
+	var fill := OmniLight3D.new()
+	fill.name = "PreviewFillLight"
+	fill.light_energy = 0.55
+	fill.omni_range = 4.0
+	fill.position = Vector3(-1.5, 2.0, 1.4)
+	root.add_child(fill)
+
+	var camera := Camera3D.new()
+	camera.name = "PreviewCamera"
+	camera.current = true
+	camera.fov = 34.0
+	camera.look_at_from_position(Vector3(0, 1.12, 4.45), Vector3(0, 0.95, 0), Vector3.UP)
+	root.add_child(camera)
+
+
+func _avatar_swatch_row(avatar_config: Dictionary, centered: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	if centered:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for key in ["uniform_color", "accent_color", "skin_color"]:
+		var swatch := ColorRect.new()
+		swatch.custom_minimum_size = Vector2(22, 10)
+		swatch.color = _color_from_avatar(avatar_config, key, Color(0.8, 0.82, 0.78))
+		row.add_child(swatch)
+	return row
+
+
+func _color_from_avatar(avatar_config: Dictionary, key: String, fallback: Color) -> Color:
+	var value: Variant = avatar_config.get(key, fallback)
+	if typeof(value) == TYPE_COLOR:
+		return value
+	if typeof(value) == TYPE_STRING and str(value) != "":
+		return Color.html(str(value))
+	return fallback
+
+
+func _avatar_short_detail(avatar_config: Dictionary) -> String:
+	var headwear := str(avatar_config.get("headwear", ""))
+	if headwear == "":
+		return "Classic kit"
+	return "%s kit" % headwear.capitalize()
+
+
+func _update_selected_avatar_preview() -> void:
+	var avatar_config := AvatarCatalog.get_avatar(_selected_avatar_id)
+	if _avatar_preview_viewport != null:
+		_populate_avatar_viewport(_avatar_preview_viewport, avatar_config)
+	if _avatar_preview_name != null:
+		_avatar_preview_name.text = AvatarCatalog.avatar_name(avatar_config)
+	if _avatar_preview_details != null:
+		_avatar_preview_details.text = "%s, %.0f%% height, match-ready tennis gear." % [
+			_avatar_short_detail(avatar_config),
+			float(avatar_config.get("height_scale", 1.0)) * 100.0,
+		]
+	if _avatar_preview_swatches != null:
+		for child in _avatar_preview_swatches.get_children():
+			_avatar_preview_swatches.remove_child(child)
+			child.free()
+		var swatches := _avatar_swatch_row(avatar_config)
+		for swatch in swatches.get_children():
+			swatches.remove_child(swatch)
+			_avatar_preview_swatches.add_child(swatch)
+		swatches.free()
+
+
+func _button_card_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(8)
+	return style
 
 
 func _select_tennis() -> void:
@@ -173,6 +477,11 @@ func _select_two_player() -> void:
 	_apply_shell_state()
 
 
+func _select_avatar(avatar_id: String) -> void:
+	_selected_avatar_id = avatar_id
+	_apply_shell_state()
+
+
 func _toggle_split_screen() -> void:
 	if _player_count == 2:
 		_vertical_split_screen = not _vertical_split_screen
@@ -184,20 +493,27 @@ func _apply_shell_state() -> void:
 		_sport_buttons[sport].button_pressed = sport == _selected_sport
 	for count in _player_buttons.keys():
 		_player_buttons[count].button_pressed = count == _player_count
+	for avatar_id in _avatar_buttons.keys():
+		_avatar_buttons[avatar_id].button_pressed = avatar_id == _selected_avatar_id
+	_update_selected_avatar_preview()
 	if _split_button != null:
 		_split_button.disabled = _player_count != 2
 		_split_button.button_pressed = _vertical_split_screen and _player_count == 2
 	if _status_badge != null:
+		var sport_label := "Volleyball Preview" if _selected_sport == SPORT_VOLLEYBALL else _selected_sport.capitalize()
 		var player_text := "single-player vs AI" if _player_count == 1 else "two-player local"
 		var view_text := "vertical split" if _vertical_split_screen and _player_count == 2 else "single camera"
-		_status_badge.text = "%s - %s - %s" % [_selected_sport.capitalize(), player_text, view_text]
+		var avatar_name := AvatarCatalog.avatar_name(AvatarCatalog.get_avatar(_selected_avatar_id))
+		_status_badge.text = "%s - %s - %s - %s" % [sport_label, avatar_name, player_text, view_text]
 	_update_pairing_mode_visibility()
 
 
 func _launch_selected_game() -> void:
-	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen)
+	var effective_settings: Dictionary = game_config.set_runtime_selection(_selected_sport, _player_count, _vertical_split_screen, _selected_avatar_id)
 	shell_layer.visible = false
 	status_panel.visible = true
+	if _hud_actions != null:
+		_hud_actions.visible = true
 	_clear_active_game()
 
 	if _selected_sport == SPORT_VOLLEYBALL:
@@ -209,6 +525,23 @@ func _launch_selected_game() -> void:
 	split_screen_manager.split_mode = "vertical" if split_enabled else "off"
 	split_screen_manager.configure(player_one_camera, player_two_camera, split_enabled)
 	_on_connection_changed("connecting")
+
+
+func _return_to_menu() -> void:
+	_clear_active_game()
+	shell_layer.visible = true
+	status_panel.visible = false
+	if _hud_actions != null:
+		_hud_actions.visible = false
+	split_screen_manager.configure(player_one_camera, player_two_camera, false)
+	_frame_preview_cameras()
+	_apply_shell_state()
+
+
+func _restart_current_game() -> void:
+	if shell_layer.visible:
+		return
+	_launch_selected_game()
 
 
 func _show_loading_step(progress: float, hint: String) -> void:
@@ -233,10 +566,13 @@ func _finish_loading() -> void:
 func _start_tennis(settings: Dictionary) -> void:
 	var tennis_game := TennisGameScene.new()
 	tennis_game.name = "TennisGame"
-	add_child(tennis_game)
+	if tennis_game.has_method("configure_avatar"):
+		var avatar_config: Dictionary = settings.get("selected_avatar", {})
+		tennis_game.configure_avatar(avatar_config)
 	_active_game = tennis_game
 	tennis_game.status_changed.connect(_on_game_status_changed)
 	tennis_game.set_status_label(status_label)
+	add_child(tennis_game)
 	tennis_game.apply_settings(settings)
 
 
@@ -244,6 +580,9 @@ func _start_volleyball(settings: Dictionary) -> void:
 	var volleyball_game := VolleyballGameScene.new()
 	volleyball_game.name = "VolleyballGame"
 	volleyball_game.build_preview_on_ready = false
+	if volleyball_game.has_method("configure_avatar"):
+		var avatar_config: Dictionary = settings.get("selected_avatar", {})
+		volleyball_game.configure_avatar(avatar_config)
 	var multiplayer: Dictionary = settings.get("multiplayer", {})
 	volleyball_game.configure_teams(_player_count, bool(multiplayer.get("same_team_volleyball", true)))
 	add_child(volleyball_game)
@@ -294,23 +633,22 @@ func _on_pairing_changed(player_id: int, status: String, pairing_url: String, qr
 	if _pairing_url_labels.has(player_id):
 		_pairing_url_labels[player_id].text = pairing_url
 	if _pairing_qr_labels.has(player_id):
-		var qr_text := "QR from server" if qr_image_url != "" else "QR placeholder\nOpen URL below"
-		_pairing_qr_labels[player_id].text = qr_text
+		_set_pairing_qr_from_url(player_id, pairing_url)
+		_request_pairing_qr(player_id, qr_image_url)
 	_update_pairing_mode_visibility()
 
 
 func _build_pairing_ui() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "PairingPanel"
-	panel.anchor_left = 0.53
-	panel.anchor_top = 0.06
-	panel.anchor_right = 0.95
-	panel.anchor_bottom = 0.94
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.08, 0.11, 0.84), Color(0.76, 0.92, 1.0, 0.88)))
-	shell_root.add_child(panel)
+	_setup_layout.add_child(panel)
+	_pairing_panel = panel
 
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 6)
 	panel.add_child(layout)
 
 	var title := Label.new()
@@ -331,7 +669,7 @@ func _build_pairing_ui() -> void:
 		layout.add_child(card)
 
 		var card_layout := VBoxContainer.new()
-		card_layout.add_theme_constant_override("separation", 6)
+		card_layout.add_theme_constant_override("separation", 4)
 		card.add_child(card_layout)
 
 		var card_title := Label.new()
@@ -339,15 +677,32 @@ func _build_pairing_ui() -> void:
 		card_title.add_theme_font_size_override("font_size", 20)
 		card_layout.add_child(card_title)
 
-		var qr_label := Label.new()
-		qr_label.text = "QR placeholder\nOpen URL below"
-		qr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		qr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		qr_label.custom_minimum_size = Vector2(190, 78)
-		qr_label.add_theme_stylebox_override("normal", _compact_panel_style(Color(0.97, 0.98, 0.92, 0.92), Color(0.08, 0.12, 0.16, 0.55)))
-		qr_label.add_theme_color_override("font_color", Color(0.06, 0.08, 0.1))
-		card_layout.add_child(qr_label)
-		_pairing_qr_labels[player_id] = qr_label
+		var qr_frame := PanelContainer.new()
+		qr_frame.custom_minimum_size = Vector2(190, 124)
+		qr_frame.add_theme_stylebox_override("panel", _compact_panel_style(Color(1, 1, 1, 0.96), Color(0.08, 0.12, 0.16, 0.55)))
+		card_layout.add_child(qr_frame)
+
+		var qr_texture := TextureRect.new()
+		qr_texture.custom_minimum_size = Vector2(112, 112)
+		qr_texture.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		qr_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		qr_frame.add_child(qr_texture)
+		_pairing_qr_labels[player_id] = qr_texture
+
+		var qr_message := Label.new()
+		qr_message.text = ""
+		qr_message.visible = false
+		qr_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		qr_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		qr_message.add_theme_color_override("font_color", Color(0.06, 0.08, 0.1))
+		qr_message.add_theme_font_size_override("font_size", 16)
+		qr_frame.add_child(qr_message)
+		_pairing_qr_messages[player_id] = qr_message
+
+		var qr_request := HTTPRequest.new()
+		qr_request.request_completed.connect(_on_pairing_qr_request_completed.bind(player_id))
+		add_child(qr_request)
+		_pairing_qr_requests[player_id] = qr_request
 
 		var status := Label.new()
 		status.text = "Status: waiting"
@@ -368,6 +723,88 @@ func _build_pairing_ui() -> void:
 		card_layout.add_child(orientation)
 		_pairing_orientation_labels[player_id] = orientation
 
+		_on_pairing_changed(
+			player_id,
+			motion_input_client.get_player_status(player_id),
+			motion_input_client.get_pairing_url(player_id),
+			motion_input_client.get_qr_image_url(player_id)
+		)
+
+
+func _build_hud_actions() -> void:
+	_hud_actions = HBoxContainer.new()
+	_hud_actions.name = "HUDMatchActions"
+	_hud_actions.anchor_left = 1.0
+	_hud_actions.anchor_top = 0.0
+	_hud_actions.anchor_right = 1.0
+	_hud_actions.anchor_bottom = 0.0
+	_hud_actions.offset_left = -296.0
+	_hud_actions.offset_top = 18.0
+	_hud_actions.offset_right = -18.0
+	_hud_actions.offset_bottom = 66.0
+	_hud_actions.add_theme_constant_override("separation", 10)
+	_hud_actions.visible = false
+	$HUD.add_child(_hud_actions)
+
+	_restart_button = Button.new()
+	_restart_button.text = "Restart"
+	_restart_button.custom_minimum_size = Vector2(128, 44)
+	_restart_button.add_theme_font_size_override("font_size", 16)
+	_restart_button.pressed.connect(_restart_current_game)
+	_hud_actions.add_child(_restart_button)
+
+	_menu_button = Button.new()
+	_menu_button.text = "Menu"
+	_menu_button.custom_minimum_size = Vector2(110, 44)
+	_menu_button.add_theme_font_size_override("font_size", 16)
+	_menu_button.pressed.connect(_return_to_menu)
+	_hud_actions.add_child(_menu_button)
+	_update_hud_layout()
+
+
+func _update_setup_layout() -> void:
+	if _setup_layout == null or _setup_scroll == null:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.x < 900.0
+	var margin := 14.0 if compact else 28.0
+	var scrollbar_allowance := 24.0 if compact else 0.0
+	_setup_layout.columns = 1 if compact else 2
+	_setup_scroll.offset_left = margin
+	_setup_scroll.offset_top = margin
+	_setup_scroll.offset_right = -margin
+	_setup_scroll.offset_bottom = -margin
+	_setup_layout.custom_minimum_size = Vector2(max(viewport_size.x - margin * 2.0 - scrollbar_allowance, 300.0), 0.0)
+	if _mode_panel != null:
+		_mode_panel.custom_minimum_size = Vector2(300.0 if compact else 470.0, 0.0)
+	if _pairing_panel != null:
+		_pairing_panel.custom_minimum_size = Vector2(300.0 if compact else 540.0, 0.0)
+
+
+func _update_hud_layout() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.x < 760.0
+	status_panel.offset_left = 12.0 if compact else 18.0
+	status_panel.offset_top = 12.0 if compact else 16.0
+	status_panel.offset_right = min(viewport_size.x - 12.0, 760.0)
+	status_panel.offset_bottom = 156.0 if compact else 134.0
+	if _hud_actions == null:
+		return
+	if compact:
+		_hud_actions.anchor_left = 0.0
+		_hud_actions.anchor_right = 0.0
+		_hud_actions.offset_left = 12.0
+		_hud_actions.offset_top = 164.0
+		_hud_actions.offset_right = 260.0
+		_hud_actions.offset_bottom = 212.0
+	else:
+		_hud_actions.anchor_left = 1.0
+		_hud_actions.anchor_right = 1.0
+		_hud_actions.offset_left = -296.0
+		_hud_actions.offset_top = 18.0
+		_hud_actions.offset_right = -18.0
+		_hud_actions.offset_bottom = 66.0
+
 
 func _update_pairing_mode_visibility() -> void:
 	for player_id in [1, 2]:
@@ -378,6 +815,8 @@ func _update_pairing_mode_visibility() -> void:
 		parent_card.modulate = Color(1, 1, 1, 1) if active_for_mode else Color(1, 1, 1, 0.48)
 		if not active_for_mode:
 			_pairing_status_labels[player_id].text = "Status: inactive until 2P is selected"
+		else:
+			_pairing_status_labels[player_id].text = "Status: %s" % motion_input_client.get_player_status(player_id)
 
 
 func _update_orientation_label(player_id: int) -> void:
@@ -389,6 +828,66 @@ func _update_orientation_label(player_id: int) -> void:
 		float(orientation.get("beta", 0.0)),
 		float(orientation.get("gamma", 0.0)),
 	]
+
+
+func _request_pairing_qr(player_id: int, qr_image_url: String) -> void:
+	if qr_image_url == "" or not _pairing_qr_requests.has(player_id):
+		return
+	if str(_pairing_qr_image_urls.get(player_id, "")) == qr_image_url:
+		return
+	_pairing_qr_image_urls[player_id] = qr_image_url
+	var request: HTTPRequest = _pairing_qr_requests[player_id]
+	if request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		request.cancel_request()
+	var error := request.request(qr_image_url)
+	if error != OK:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+
+
+func _on_pairing_qr_request_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray,
+	player_id: int
+) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	if body.size() < 8 or body.slice(0, 4) != PackedByteArray([0x89, 0x50, 0x4e, 0x47]):
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	var image := Image.new()
+	if image.load_png_from_buffer(body) != OK:
+		_pairing_qr_image_urls.erase(player_id)
+		_set_pairing_qr_message(player_id, "")
+		return
+	if _pairing_qr_labels.has(player_id):
+		var qr_texture: TextureRect = _pairing_qr_labels[player_id]
+		qr_texture.texture = ImageTexture.create_from_image(image)
+		_set_pairing_qr_message(player_id, "")
+
+
+func _set_pairing_qr_from_url(player_id: int, pairing_url: String) -> void:
+	if pairing_url == "" or not _pairing_qr_labels.has(player_id):
+		return
+	if str(_pairing_qr_sources.get(player_id, "")) == pairing_url:
+		return
+	var qr_texture: TextureRect = _pairing_qr_labels[player_id]
+	qr_texture.texture = QrCodeTexture.create_texture(pairing_url)
+	_pairing_qr_sources[player_id] = pairing_url
+	_set_pairing_qr_message(player_id, "")
+
+
+func _set_pairing_qr_message(player_id: int, message: String) -> void:
+	if not _pairing_qr_messages.has(player_id):
+		return
+	var label: Label = _pairing_qr_messages[player_id]
+	label.text = message
+	label.visible = message != ""
 
 
 func _frame_preview_cameras() -> void:
@@ -451,10 +950,10 @@ func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:
 	style.border_color = border
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
 	return style
 
 

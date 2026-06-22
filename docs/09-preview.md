@@ -1,6 +1,6 @@
 # Previewing The Current Game
 
-This project is currently previewable as a Godot 4.7 app shell with a tennis prototype and volleyball scaffold. Gameplay uses generated primitive courts plus imported CC0 Kenney ball textures and a primitive avatar factory prepared under the Quaternius asset folder.
+This project is currently previewable as a Godot 4.7 app shell with a tennis prototype and volleyball preview. Gameplay uses generated primitive courts plus imported CC0 Kenney ball textures and a primitive avatar factory prepared under the Quaternius asset folder.
 
 ## Quick Preview
 
@@ -10,7 +10,7 @@ From the repository root, start the phone input server:
 scripts/run_pose_server.sh
 ```
 
-This helper runs `pose_server.main`, starts the Godot WebSocket on `ws://127.0.0.1:8765`, and hosts phone pairing pages on `http://<lan-ip>:8766/p1` and `/p2`. The Godot setup screen mirrors those URLs with QR placeholders and shows per-player connection status plus the last alpha/beta/gamma values.
+This helper runs `pose_server.main`, listens for Godot and phone WebSocket clients on port `8765`, and hosts phone pairing pages on `http://<lan-ip>:8766/p1` and `/p2`. The Godot setup screen mirrors those URLs as scannable QR codes and shows per-player connection status plus the last alpha/beta/gamma values.
 
 In a second terminal, launch Godot:
 
@@ -18,7 +18,7 @@ In a second terminal, launch Godot:
 scripts/run_godot.sh
 ```
 
-The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball, select single-player vs local two-player, optionally enable vertical split-screen for two-player, pair P1/P2 phones if desired, then press Launch.
+The Godot window opens `res://scenes/Main.tscn` to a low-poly mode selector and phone pairing panel. Choose Tennis or Volleyball, select single-player vs local two-player, choose a character, optionally enable vertical split-screen for two-player, pair P1/P2 phones if desired, then press Launch.
 
 Keyboard controls work in the launched tennis prototype without phone input:
 

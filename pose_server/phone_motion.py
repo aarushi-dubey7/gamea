@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import socket
 import threading
@@ -63,10 +64,17 @@ class MotionInputHub:
             for player_id in (1, 2)
         }
 
+    def qr_image_urls(self) -> dict[str, str]:
+        return {
+            str(player_id): f"http://{self.pairing_host}:{self.phone_port}/qr/p{player_id}.png"
+            for player_id in (1, 2)
+        }
+
     def status_payload(self, status: str) -> dict[str, object]:
         return status_event(
             status,
             pairing_urls=self.pairing_urls(),
+            qr_image_urls=self.qr_image_urls(),
             players={str(player_id): state.to_dict() for player_id, state in self.players.items()},
         )
 
@@ -165,6 +173,7 @@ class MotionInputHub:
             "player_id": player_id,
             "status": self.players[player_id].status,
             "pairing_url": self.pairing_urls()[str(player_id)],
+            "qr_image_url": self.qr_image_urls()[str(player_id)],
             "timestamp": monotonic(),
         }
 
@@ -192,12 +201,19 @@ class PhonePageServer:
 
     def _handler_type(self) -> type[BaseHTTPRequestHandler]:
         websocket_port = self.websocket_port
+        pairing_host = self.pairing_host
+        phone_port = self.port
 
         class PhoneRequestHandler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
                 if parsed.path == "/health":
                     self._send_text("ok", "text/plain")
+                    return
+                qr_player_id = player_from_qr_path(parsed.path)
+                if qr_player_id is not None:
+                    pairing_url = f"http://{pairing_host}:{phone_port}/p{qr_player_id}"
+                    self._send_bytes(qr_png_bytes(pairing_url), "image/png")
                     return
                 player_id = player_from_path(parsed.path, parse_qs(parsed.query))
                 if player_id is None:
@@ -212,11 +228,16 @@ class PhonePageServer:
 
             def _send_text(self, body: str, content_type: str) -> None:
                 encoded = body.encode("utf-8")
+                self._send_bytes(encoded, f"{content_type}; charset=utf-8")
+
+            def _send_bytes(self, body: bytes, content_type: str) -> None:
                 self.send_response(200)
-                self.send_header("Content-Type", f"{content_type}; charset=utf-8")
-                self.send_header("Content-Length", str(len(encoded)))
+                self.send_header("Content-Type", content_type)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(encoded)
+                self.wfile.write(body)
 
         return PhoneRequestHandler
 
@@ -229,7 +250,7 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Sports P{player_id}</title>
 <style>
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; }}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; }}
 main {{ min-height: 100vh; display: grid; gap: 18px; align-content: center; padding: 24px; }}
 h1 {{ margin: 0; font-size: 34px; }}
 .panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 18px; background: #17242d; }}
@@ -237,19 +258,28 @@ h1 {{ margin: 0; font-size: 34px; }}
 button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-weight: 700; }}
 .buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
 #permission {{ background: #c8f56f; color: #101820; }}
+#pad {{ position: relative; height: 180px; border-radius: 12px; background: #0d151b; border: 1px solid #38586a; overflow: hidden; touch-action: none; }}
+#pad::before {{ content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #38586a; }}
+#pad::after {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #38586a; }}
+#stick {{ position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; left: 50%; top: 50%; border-radius: 50%; background: #c8f56f; box-shadow: 0 8px 24px rgba(0,0,0,.35); }}
+.hint {{ margin: 8px 0 0; color: #b9c8d0; }}
 </style>
 </head>
 <body>
 <main>
 <h1>Player {player_id}</h1>
 <section class="panel">
-<p id="status">Connecting...</p>
+<p id="status">Tap Enable Motion to connect.</p>
 <button id="permission">Enable Motion</button>
 </section>
 <section class="panel readout">
 <div>Alpha <span id="alpha">0</span></div>
 <div>Beta <span id="beta">0</span></div>
 <div>Gamma <span id="gamma">0</span></div>
+</section>
+<section class="panel">
+<div id="pad"><div id="stick"></div></div>
+<p class="hint">Drag the pad to move if motion sensors do not update.</p>
 </section>
 <section class="buttons">
 <button data-gesture="serve">Serve</button>
@@ -262,16 +292,29 @@ button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-we
 const playerId = {player_id};
 const wsUrl = `${{location.protocol === "https:" ? "wss" : "ws"}}://${{location.hostname}}:{websocket_port}/phone?player=${{playerId}}`;
 let socket;
+let reconnectTimer = 0;
+let reconnectEnabled = false;
+let motionDenied = false;
 let lastSend = 0;
 let lastSwing = 0;
+let orientationSamples = 0;
+let sensorTimer = 0;
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
 function connect() {{
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+  reconnectEnabled = true;
+  clearTimeout(reconnectTimer);
+  document.getElementById("status").textContent = "Connecting...";
   socket = new WebSocket(wsUrl);
-  socket.onopen = () => document.getElementById("status").textContent = "Connected";
-  socket.onclose = () => {{
-    document.getElementById("status").textContent = "Disconnected, retrying...";
-    setTimeout(connect, 1000);
+  socket.onopen = () => {{
+    document.getElementById("status").textContent = motionDenied ? "Motion denied; gesture buttons connected." : "Connected";
   }};
+  socket.onclose = () => {{
+    if (!reconnectEnabled) return;
+    document.getElementById("status").textContent = "Disconnected, retrying...";
+    reconnectTimer = setTimeout(connect, 1000);
+  }};
+  socket.onerror = () => document.getElementById("status").textContent = "Connection failed. Check server and Wi-Fi.";
 }}
 function send(payload) {{
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
@@ -282,16 +325,24 @@ function updateReadout() {{
   document.getElementById("beta").textContent = latest.beta.toFixed(1);
   document.getElementById("gamma").textContent = latest.gamma.toFixed(1);
 }}
+function motionPayload(extra = {{}}) {{
+  return Object.assign({{
+    direction: Math.max(-1, Math.min(1, latest.gamma / 45)),
+    power: 0.65,
+    confidence: 0.8
+  }}, extra);
+}}
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
-  send({{gesture, sport, power, confidence: 0.92, direction: Math.max(-1, Math.min(1, latest.gamma / 45))}});
+  send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
 }}
 window.addEventListener("deviceorientation", event => {{
+  orientationSamples += 1;
   latest = {{alpha: event.alpha || 0, beta: event.beta || 0, gamma: event.gamma || 0}};
   updateReadout();
   const now = Date.now();
   if (now - lastSend > 60) {{
     lastSend = now;
-    send({{direction: Math.max(-1, Math.min(1, latest.gamma / 45)), confidence: 0.8}});
+    send(motionPayload());
   }}
 }});
 window.addEventListener("devicemotion", event => {{
@@ -306,17 +357,81 @@ window.addEventListener("devicemotion", event => {{
 }});
 document.getElementById("permission").addEventListener("click", async () => {{
   if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
-    await DeviceOrientationEvent.requestPermission();
+    const result = await DeviceOrientationEvent.requestPermission();
+    if (result !== "granted") {{
+      motionDenied = true;
+      document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
+      connect();
+      return;
+    }}
   }}
-  document.getElementById("status").textContent = "Motion enabled";
+  motionDenied = false;
+  document.getElementById("status").textContent = "Motion enabled, connecting...";
+  connect();
+  clearTimeout(sensorTimer);
+  sensorTimer = setTimeout(() => {{
+    if (orientationSamples === 0) {{
+      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use the drag pad.";
+    }}
+  }}, 1800);
 }});
 document.querySelectorAll("[data-gesture]").forEach(button => {{
   button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
 }});
-connect();
+const pad = document.getElementById("pad");
+const stick = document.getElementById("stick");
+function updatePad(clientX, clientY) {{
+  const rect = pad.getBoundingClientRect();
+  const x = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
+  const y = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
+  stick.style.left = `${{50 + x * 42}}%`;
+  stick.style.top = `${{50 + y * 42}}%`;
+  latest.gamma = x * 45;
+  latest.beta = y * 32 - 8;
+  updateReadout();
+  send(motionPayload({{direction: x, confidence: 0.9}}));
+}}
+function resetPad() {{
+  stick.style.left = "50%";
+  stick.style.top = "50%";
+  latest.gamma = 0;
+  latest.beta = 0;
+  updateReadout();
+  send(motionPayload({{direction: 0, confidence: 0.75}}));
+}}
+pad.addEventListener("pointerdown", event => {{
+  pad.setPointerCapture(event.pointerId);
+  connect();
+  updatePad(event.clientX, event.clientY);
+}});
+pad.addEventListener("pointermove", event => {{
+  if (event.buttons) updatePad(event.clientX, event.clientY);
+}});
+pad.addEventListener("pointerup", resetPad);
+pad.addEventListener("pointercancel", resetPad);
 </script>
 </body>
 </html>"""
+
+
+def player_from_qr_path(path: str) -> int | None:
+    if path in ("/qr/p1.png", "/qr/player1.png"):
+        return 1
+    if path in ("/qr/p2.png", "/qr/player2.png"):
+        return 2
+    return None
+
+
+def qr_png_bytes(data: str) -> bytes:
+    import qrcode
+
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=3)
+    qr.add_data(data)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
 
 
 def player_from_path(path: str, query: dict[str, list[str]]) -> int | None:

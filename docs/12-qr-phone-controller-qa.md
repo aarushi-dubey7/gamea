@@ -19,24 +19,24 @@ Target local development processes:
 ```text
 phone input server
   -> serves QR landing page and phone controller page
-  -> owns pairing tokens and WebSocket routing
+  -> owns static /p1 and /p2 development routes and WebSocket routing
   -> receives phone orientation samples
   -> emits normalized gameplay events
-  -> Godot PoseClient or successor input client
+  -> Godot MotionInputClient
   -> sport game controller
 ```
 
-Current repository state still contains `pose_server` and `scripts/run_pose_server.sh` for the existing simulated/webcam prototype. Treat that path as legacy once the phone controller server lands.
+The current repository uses `pose_server.main` as the integrated phone input server. Legacy webcam diagnostics remain available through explicit `--webcam` and `scripts/test_camera_pose.sh` paths.
 
 ## Server Startup
 
-Expected helper:
+Phone input helper:
 
 ```sh
 scripts/run_phone_input_server.sh
 ```
 
-Until the phone input module is implemented, the helper exits with a clear message instead of silently starting the legacy pose server. The eventual server should print:
+The helper starts `pose_server.main`, which serves phone pages, QR PNG endpoints, and the gameplay WebSocket. Startup should print:
 
 - desktop URL for Godot or local browser preview
 - phone URL that can be encoded as QR
@@ -48,35 +48,34 @@ Recommended defaults:
 
 - HTTP host: `0.0.0.0`
 - phone page port: `8766`
-- gameplay WebSocket port: reuse `8765` only if the server owns the full input pipeline; otherwise document the bridge
-- pairing token TTL: short development default, for example 10 minutes
+- gameplay WebSocket host/port: `0.0.0.0:8765` so Godot can connect locally and phones can connect through the LAN host
 
 ## Pairing Flow
 
 1. Start the phone input server.
 2. Start Godot.
-3. Godot or the server displays a QR code containing a URL such as `https://<lan-host>:8766/controller?pair=<token>&player=1`.
+3. Godot or the server displays QR codes for `http://<lan-host>:8766/p1` and `http://<lan-host>:8766/p2`.
 4. Player scans the QR code with iPhone Camera.
 5. Phone page opens and shows a single permission/start control.
 6. User taps the control; the page calls `DeviceOrientationEvent.requestPermission()` when the API exists.
-7. After permission is granted, the phone opens its WebSocket and sends a `controller_joined` message.
-8. Server maps the pairing token to a stable `player_id`.
+7. After permission is granted, the phone opens `ws://<lan-host>:8765/phone?player=N`.
+8. Server maps the static player route/query to a stable `player_id`.
 9. Godot receives a status update and then normalized gameplay events.
 
-Pairing should fail closed for missing, expired, reused, or unknown tokens. The phone page should show a concise failed state and offer a rescan/retry path.
+Tokenized, expiring QR links are future hardening. The current development build intentionally uses static `/p1` and `/p2` routes; invalid player routes should redirect to player 1 or clamp to player ids 1-2.
 
 ## One And Two Player Flow
 
 Single player:
 
-- QR token binds to `player_id: 1`.
+- `/p1` binds to `player_id: 1`.
 - Keyboard fallback remains active for local development.
-- Reconnecting the same token should replace the previous phone socket for player 1.
+- Reloading `/p1` should reconnect player 1 without requiring a scene restart.
 
 Two player:
 
 - The desktop app or server shows two QR codes, one per player.
-- Player 1 and player 2 must receive distinct pairing tokens.
+- Player 1 and player 2 must receive distinct `/p1` and `/p2` routes.
 - The server emits `player_id: 1` or `player_id: 2` on every routed event.
 - Godot clamps and validates `player_id` at the input boundary, matching the existing two-player event contract.
 - If one phone disconnects, the other player should remain connected and keyboard fallback should still work.
@@ -114,16 +113,14 @@ Raw phone sample sent from browser to server:
 
 ```json
 {
-  "type": "orientation_sample",
-  "pairing_token": "dev-token",
+  "type": "phone_motion",
   "player_id": 1,
-  "sequence": 42,
-  "timestamp_ms": 17850,
   "alpha": 12.4,
   "beta": -18.7,
   "gamma": 42.1,
-  "absolute": false,
-  "screen_orientation": 0
+  "direction": 0.42,
+  "power": 0.65,
+  "confidence": 0.8
 }
 ```
 
@@ -141,18 +138,25 @@ Normalized gameplay event sent toward Godot:
   "direction": -0.22,
   "confidence": 0.91,
   "timestamp": 12.82,
-  "source": "phone_orientation"
+  "source": "phone"
 }
 ```
 
 Additional status events should include:
 
-- `controller_joined`
-- `controller_ready`
-- `controller_permission_denied`
-- `controller_disconnected`
-- `controller_reconnected`
-- `pairing_expired`
+- `status` with `pairing_urls`, `qr_image_urls`, and per-player readiness
+- `phone_status` with `player_id`, `status`, `pairing_url`, and `qr_image_url`
+- Future hardening can add explicit `controller_permission_denied`, `controller_reconnected`, and `pairing_expired` states when tokenized links land.
+
+## Integration Event Field Checklist
+
+| Route | Required fields | Notes |
+| --- | --- | --- |
+| Phone motion | `type: "phone_motion"`, `player_id`, `alpha`, `beta`, `gamma`, `direction`, `power`, `confidence`, `source: "phone"`, `timestamp` | `player_id` must clamp to `1` or `2`. Alpha/beta/gamma are the phone angle readout shown in Godot. |
+| Phone gesture | `type: "gesture"`, `sport`, `player_id`, `gesture`, `phase`, `hand`, `power`, `direction`, `confidence`, `source: "phone"`, `timestamp` | Tennis gestures use `serve`, `forehand`, `backhand`; volleyball gestures use `serve`, `bump`, `set`, `spike`, `block`. |
+| Keyboard gesture | Same normalized gesture fields with `source: "keyboard"` | Keyboard remains valid when zero phones are connected. |
+| Pairing readiness | `type: "status"` or `type: "phone_status"`, `player_id` when player-specific, `status`, `pairing_url`, `qr_image_url` | Status values expected today are `ready`, `waiting`, `connected`, and `disconnected`. |
+| Legacy webcam debug | `type: "debug_pose"`, `fps`, `timestamp`, `right_wrist`, `right_elbow`, `right_shoulder` | Landmark entries contain `x`, `y`, `z`, and `visibility`. `camera_id` is not emitted by the current legacy path; a two-camera branch should add it before QA depends on camera-specific routing. |
 
 ## Keyboard Fallback
 
@@ -161,28 +165,27 @@ Keep the current keyboard controls active while phone input is developed:
 - Player 1: `Space`, `F`, `B`, `A`, `D`
 - Player 2: `U`, `I`, `O`, `J`, `L`
 
-Keyboard input must continue to use `source: "keyboard"` so QA can distinguish fallback events from `source: "phone_orientation"`.
+Keyboard input must continue to use `source: "keyboard"` so QA can distinguish fallback events from `source: "phone"`.
 
 ## Manual Test Matrix
 
 | Area | Scenario | Expected result |
 | --- | --- | --- |
-| Server startup | Run `scripts/run_phone_input_server.sh` before implementation | Exits clearly and does not start webcam pose mode |
-| Server startup | Run implemented phone server | Prints phone URL, QR source URL, WebSocket endpoint, LAN host, HTTPS mode |
-| QR pairing | Scan player 1 QR on iPhone | Phone page opens with correct token and player 1 route |
-| QR pairing | Reuse expired QR | Pairing fails with expired-token state |
-| iOS permission | Tap start and grant motion permission | Orientation stream begins and server marks controller ready |
-| iOS permission | Deny motion permission | Server/Godot report denied; keyboard fallback still works |
+| Server startup | Run `scripts/run_phone_input_server.sh` | Prints phone page URL, QR source URL via status payload, WebSocket endpoint, and LAN host |
+| QR pairing | Scan player 1 QR on iPhone | Phone page opens the player 1 route |
+| QR pairing | Scan player 2 QR on iPhone | Phone page opens the player 2 route |
+| iOS permission | Tap start and grant motion permission | Orientation stream begins and player status becomes connected |
+| iOS permission | Deny motion permission | Phone page reports denial; on-phone gesture buttons and keyboard fallback still work |
 | LAN reachability | Phone on same Wi-Fi | Phone page and socket connect |
 | LAN reachability | Phone on isolated network | Phone page or socket fails with visible diagnostic |
 | HTTPS | HTTPS page with secure socket | Permission and streaming work over `wss://` |
 | HTTPS | HTTPS page tries `ws://` | Connection fails visibly; server logs mixed socket configuration |
-| Single player | Player 1 swings phone | Godot receives `player_id: 1`, `source: "phone_orientation"` |
+| Single player | Player 1 swings phone | Godot receives `player_id: 1`, `source: "phone"` |
 | Two player | Two iPhones scan distinct QR codes | Events route to player 1 and player 2 independently |
 | Two player | Player 2 disconnects | Player 1 remains playable; player 2 status shows disconnected |
 | Event shape | Send malformed sample | Server rejects or logs validation failure without crashing |
 | Fallback | Use keyboard while phone is disconnected | Existing tennis and volleyball fallback controls still work |
-| Reconnect | Reload phone page with same valid token | Old socket is replaced and status becomes reconnected |
+| Reconnect | Reload `/p1` or `/p2` | Matching player status reconnects without restarting Godot |
 
 ## Integration Gates
 
@@ -198,8 +201,8 @@ bash -n scripts/run_phone_input_server.sh
 Phone-specific gates once the implementation exists:
 
 - Phone page is served at the QR URL from a LAN-reachable host.
-- QR URL contains a non-expired pairing token and explicit player assignment.
-- WebSocket local test can send one `orientation_sample` and observe one normalized server-side event.
+- QR URL contains an explicit player assignment through `/p1` or `/p2`.
+- WebSocket local test can send one `phone_motion` message and observe one normalized server-side event.
 - iOS permission flow is verified on a real iPhone, not only desktop Safari.
 - Two-player routing sanity test proves simultaneous player 1 and player 2 samples reach Godot with distinct `player_id` values.
 - Keyboard fallback still works with zero phones connected.
@@ -215,13 +218,13 @@ These files currently contain webcam-pose instructions that should be replaced o
 | `docs/00-project-overview.md` | Webcam controller goals, same-camera tracking, MediaPipe references | Rewrite project overview around phone browser controller and keep webcam as historical context |
 | `docs/01-architecture.md` | Webcam-to-MediaPipe flow and pose server process boundary | Replace with phone input server, QR pairing, orientation stream, and routing boundary |
 | `docs/02-build-phases.md` | Phase 3/4 webcam implementation milestones | Replace with phone server, QR UI, iOS permission, orientation classifier, and Godot integration phases |
-| `docs/03-godot-client-plan.md` | Normalizes keyboard and webcam input | Rename boundary to generic controller input; add `source: "phone_orientation"` |
+| `docs/03-godot-client-plan.md` | Normalizes keyboard and webcam input | Rename boundary to generic controller input; add `source: "phone"` |
 | `docs/04-python-pose-server-plan.md` | Detailed MediaPipe/camera implementation plan | Mark legacy or move under `docs/legacy/`; create a phone input server plan instead |
 | `docs/07-testing-and-verification.md` | Webcam-specific risk, integration, and performance tests | Replace with the integration gates and manual test matrix in this document |
 | `docs/08-blockers-and-open-questions.md` | Camera permission, lighting, room setup, MediaPipe API questions | Replace with LAN, HTTPS, iOS permission, QR expiry, and orientation calibration questions |
 | `docs/09-preview.md` | Simulated pose server as the default preview input | Keep until phone server exists, then switch preview setup to phone server plus keyboard fallback |
 | `docs/10-volleyball-scaffold.md` | Pose/server-only volleyball placeholders | Reword around generic controller events and phone orientation source |
-| `docs/11-two-player-state.md` | Webcam emits player 1 only and future camera tracker assigns IDs | Replace with token-based phone/player assignment |
+| `docs/11-two-player-state.md` | Webcam emits player 1 only and future camera tracker assigns IDs | Replace with static phone player routes, plus tokenized links when hardening lands |
 | `pose_server/README.md` | Webcam pipeline instructions | Mark legacy once replacement server is available |
 | `scripts/run_pose_server.sh` | Default simulated pose server | Keep as legacy regression helper or remove after phone preview reaches parity |
 | `config/README.md` and `config/game_settings.json` | Camera/debug pose settings | Add phone controller settings and deprecate camera keys |

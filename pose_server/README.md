@@ -53,11 +53,13 @@ MediaPipe 0.10.35+ uses the Tasks API instead of the legacy `mp.solutions.pose` 
 export POSE_LANDMARKER_MODEL=/absolute/path/to/pose_landmarker_lite.task
 ```
 
-Default WebSocket endpoint:
+Default WebSocket binding:
 
 ```text
-ws://127.0.0.1:8765
+0.0.0.0:8765
 ```
+
+Godot can keep using `ws://127.0.0.1:8765` on the desktop. Phones connect to the same port through the LAN host printed in the pairing URL.
 
 ## Camera Settings
 

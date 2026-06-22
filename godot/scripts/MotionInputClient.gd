@@ -12,6 +12,7 @@ signal connection_changed(status: String)
 var _socket := WebSocketPeer.new()
 var _connected := false
 var _reconnect_timer := 0.0
+var _last_connection_status := ""
 var _player_status := {
 	1: {"status": "waiting", "pairing_url": "", "qr_image_url": ""},
 	2: {"status": "waiting", "pairing_url": "", "qr_image_url": ""},
@@ -32,12 +33,12 @@ func _process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _connected:
 			_connected = true
-			connection_changed.emit("connected")
+			_emit_connection_status("connected")
 		_read_packets()
 	elif state == WebSocketPeer.STATE_CLOSED:
 		if _connected:
 			_connected = false
-			connection_changed.emit("disconnected")
+			_emit_connection_status("disconnected")
 			_set_all_player_status("waiting")
 		_reconnect_timer -= delta
 		if _reconnect_timer <= 0.0:
@@ -49,6 +50,11 @@ func get_pairing_url(player_id: int) -> String:
 	return str(_player_status.get(normalized, {}).get("pairing_url", ""))
 
 
+func get_qr_image_url(player_id: int) -> String:
+	var normalized := _normalized_player_id({"player_id": player_id})
+	return str(_player_status.get(normalized, {}).get("qr_image_url", ""))
+
+
 func get_player_status(player_id: int) -> String:
 	var normalized := _normalized_player_id({"player_id": player_id})
 	return str(_player_status.get(normalized, {}).get("status", "waiting"))
@@ -58,7 +64,7 @@ func _connect() -> void:
 	_reconnect_timer = reconnect_seconds
 	var error := _socket.connect_to_url(url)
 	if error != OK:
-		connection_changed.emit("connect failed")
+		_emit_connection_status("connect failed")
 
 
 func _read_packets() -> void:
@@ -74,7 +80,7 @@ func _handle_server_event(event: Dictionary) -> void:
 	var event_type := str(event.get("type", ""))
 	match event_type:
 		"status":
-			connection_changed.emit(str(event.get("status", "connected")))
+			_emit_connection_status(str(event.get("status", "connected")))
 			_update_pairing_from_status(event)
 		"phone_status":
 			_update_phone_status_event(event)
@@ -171,6 +177,7 @@ func _set_all_player_status(status: String) -> void:
 
 func _set_player_pairing_url(player_id: int, pairing_url: String) -> void:
 	_player_status[player_id]["pairing_url"] = pairing_url
+	_player_status[player_id]["qr_image_url"] = _qr_image_url_for_pairing_url(pairing_url, player_id)
 	_emit_pairing_changed(player_id)
 
 
@@ -184,9 +191,24 @@ func _emit_pairing_changed(player_id: int) -> void:
 	)
 
 
+func _emit_connection_status(status: String) -> void:
+	if status == _last_connection_status:
+		return
+	_last_connection_status = status
+	connection_changed.emit(status)
+
+
 func _is_valid_gesture(event: Dictionary) -> bool:
 	return event.has("gesture") and event.has("power") and event.has("direction") and event.has("confidence")
 
 
 func _normalized_player_id(event: Dictionary) -> int:
 	return clampi(int(event.get("player_id", 1)), 1, 2)
+
+
+func _qr_image_url_for_pairing_url(pairing_url: String, player_id: int) -> String:
+	var marker := "/p%d" % player_id
+	var marker_index := pairing_url.rfind(marker)
+	if marker_index < 0:
+		return "%s/qr/p%d.png" % [fallback_pairing_base_url, player_id]
+	return "%s/qr/p%d.png" % [pairing_url.substr(0, marker_index), player_id]

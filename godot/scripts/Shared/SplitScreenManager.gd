@@ -21,8 +21,7 @@ var _container_two: SubViewportContainer
 func configure(camera_one: Camera3D, camera_two: Camera3D, enabled: bool) -> void:
 	player_one_camera = camera_one
 	player_two_camera = camera_two
-	_original_parent_one = camera_one.get_parent() if camera_one != null else null
-	_original_parent_two = camera_two.get_parent() if camera_two != null else null
+	_capture_original_parents()
 	two_player_enabled = enabled
 	_apply_layout()
 
@@ -61,6 +60,7 @@ func _apply_layout() -> void:
 
 
 func _setup_split_view() -> void:
+	_capture_original_parents()
 	if _split_layer == null:
 		_split_layer = CanvasLayer.new()
 		_split_layer.name = "SplitScreenPreview"
@@ -120,9 +120,17 @@ func _add_viewport_panel(panel_name: String, anchor_left: float, anchor_right: f
 
 
 func _teardown_split_view() -> void:
-	if player_one_camera != null and _original_parent_one != null and player_one_camera.get_parent() != _original_parent_one:
+	if (
+		player_one_camera != null
+		and is_instance_valid(_original_parent_one)
+		and player_one_camera.get_parent() != _original_parent_one
+	):
 		player_one_camera.reparent(_original_parent_one, true)
-	if player_two_camera != null and _original_parent_two != null and player_two_camera.get_parent() != _original_parent_two:
+	if (
+		player_two_camera != null
+		and is_instance_valid(_original_parent_two)
+		and player_two_camera.get_parent() != _original_parent_two
+	):
 		player_two_camera.reparent(_original_parent_two, true)
 	if _split_layer != null:
 		_split_layer.queue_free()
@@ -132,6 +140,14 @@ func _teardown_split_view() -> void:
 	_viewport_two = null
 	_container_one = null
 	_container_two = null
+
+
+func _capture_original_parents() -> void:
+	if player_one_camera != null and player_one_camera.get_parent() != _viewport_one:
+		_original_parent_one = player_one_camera.get_parent()
+	if player_two_camera != null and player_two_camera.get_parent() != _viewport_two:
+		_original_parent_two = player_two_camera.get_parent()
+
 
 func _draw_split_background() -> void:
 	if _root_control == null:

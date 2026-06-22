@@ -1,6 +1,9 @@
+import asyncio
+
 from pose_server.camera_devices import choose_camera, diagnose_camera_capture, list_available_cameras
 from pose_server.events import GestureEvent
 from pose_server.landmarks import LandmarkPoint, PoseFrame
+from pose_server.phone_motion import MotionInputHub, phone_page_html, player_from_path
 from pose_server.simulated_gestures import SIMULATED_TENNIS_SEQUENCE
 from pose_server.settings import (
     camera_default_index,
@@ -187,6 +190,54 @@ def test_simulated_tennis_sequence_starts_with_playable_events() -> None:
     assert second_event.gesture == "forehand"
     assert third_delay > 2.0
     assert third_event.gesture == "backhand"
+
+
+def test_motion_hub_reports_pairing_urls() -> None:
+    hub = MotionInputHub(None, pairing_host="192.168.1.20", phone_port=8766)
+
+    assert hub.pairing_urls() == {
+        "1": "http://192.168.1.20:8766/p1",
+        "2": "http://192.168.1.20:8766/p2",
+    }
+    status = hub.status_payload("ready")
+    assert status["pairing_urls"] == hub.pairing_urls()
+    assert status["players"]["1"]["status"] == "waiting"
+
+
+def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None:
+    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+        hub = MotionInputHub(None, pairing_host="127.0.0.1", phone_port=8766)
+        await hub.receive_phone_message(
+            2,
+            {
+                "alpha": 12,
+                "beta": -8,
+                "gamma": 45,
+                "gesture": "forehand",
+                "power": 0.9,
+            },
+        )
+        motion = await asyncio.wait_for(hub.next_event(), timeout=0.1)
+        gesture = await asyncio.wait_for(hub.next_event(), timeout=0.1)
+        return motion, gesture
+
+    motion, gesture = asyncio.run(scenario())
+
+    assert motion["type"] == "phone_motion"
+    assert motion["player_id"] == 2
+    assert motion["direction"] == 1.0
+    assert "gesture" not in motion
+    assert gesture["type"] == "gesture"
+    assert gesture["sport"] == "tennis"
+    assert gesture["player_id"] == 2
+    assert gesture["source"] == "phone"
+
+
+def test_phone_page_routes_players() -> None:
+    assert player_from_path("/p1", {}) == 1
+    assert player_from_path("/p2", {}) == 2
+    assert player_from_path("/", {"player": ["2"]}) == 2
+    assert "DeviceOrientationEvent" in phone_page_html(1, 8765)
 
 
 def _pose_frame(

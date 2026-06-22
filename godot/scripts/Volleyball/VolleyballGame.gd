@@ -53,6 +53,7 @@ var teams := {}
 var _status_label: Label
 var _last_gesture := "none"
 var _last_player_id := 1
+var _last_motion_summary := "no phone motion yet"
 var _ball_marker: MeshInstance3D
 var _ball_start := Vector3.ZERO
 var _ball_target := Vector3.ZERO
@@ -146,6 +147,10 @@ func configure_teams(human_players: int, humans_same_team := true) -> void:
 func handle_gesture_event(event: Dictionary) -> void:
 	var player_id := _event_player_id(event)
 	var gesture := str(event.get("gesture", ""))
+	if gesture == "forehand":
+		gesture = "bump"
+	elif gesture == "backhand":
+		gesture = "set"
 	if not VOLLEYBALL_GESTURES.has(gesture):
 		return
 	if float(event.get("confidence", 1.0)) < 0.55:
@@ -170,6 +175,22 @@ func handle_gesture_event(event: Dictionary) -> void:
 				_perform_block()
 			else:
 				_emit_status("Block ignored outside rally")
+
+
+func handle_motion_event(event: Dictionary) -> void:
+	var player_id := _event_player_id(event)
+	_last_player_id = player_id
+	_last_motion_summary = "P%d a %.0f b %.0f g %.0f" % [
+		player_id,
+		float(event.get("alpha", 0.0)),
+		float(event.get("beta", 0.0)),
+		float(event.get("gamma", 0.0)),
+	]
+	_emit_status("Phone motion updated")
+
+
+func handle_motion_connection_status(status: String) -> void:
+	_emit_status("Motion input: %s" % status)
 
 
 func _physics_process(_delta: float) -> void:
@@ -460,12 +481,13 @@ func _set_state(next_state: int, reason: String) -> void:
 
 
 func _emit_status(message: String) -> void:
-	var text := "Motion Sports Volleyball\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nLast gesture: P%d %s\n%s\nP1 Space/F/B | P2 U/I/O" % [
+	var text := "Motion Sports Volleyball\n2v2 %s\nTeam A %d - Team B %d\nState: %s  touches: %d\nPhone motion %s\nLast gesture: P%d %s\n%s\nP1 Space/F/B | P2 U/I/O" % [
 		str(teams.get("mode", ASSIGNMENT_SINGLE_PLAYER)),
 		team_a_score,
 		team_b_score,
 		_state_name(state),
 		team_touch_count,
+		_last_motion_summary,
 		_last_player_id,
 		_last_gesture,
 		message,

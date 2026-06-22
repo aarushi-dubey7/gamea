@@ -6,7 +6,7 @@ const VolleyballGameScene := preload("res://scripts/Volleyball/VolleyballGame.gd
 const SPORT_TENNIS := "tennis"
 const SPORT_VOLLEYBALL := "volleyball"
 
-@onready var pose_client: Node = $PoseClient
+@onready var motion_input_client: Node = $MotionInputClient
 @onready var game_config: Node = $GameConfig
 @onready var split_screen_manager: Node = $SplitScreenManager
 @onready var status_panel: PanelContainer = $HUD/StatusPanel
@@ -28,6 +28,14 @@ var _player_buttons: Dictionary = {}
 var _split_button: Button
 var _launch_button: Button
 var _status_badge: Label
+var _pairing_status_labels := {}
+var _pairing_url_labels := {}
+var _pairing_orientation_labels := {}
+var _pairing_qr_labels := {}
+var _last_orientation_by_player := {
+	1: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
+	2: {"alpha": 0.0, "beta": 0.0, "gamma": 0.0},
+}
 var _loading_progress := 0.0
 
 
@@ -38,9 +46,10 @@ func _ready() -> void:
 	status_label.add_theme_constant_override("shadow_offset_x", 1)
 	status_label.add_theme_constant_override("shadow_offset_y", 1)
 	_show_loading_step(8.0, "Loading match settings")
-	pose_client.gesture_received.connect(_on_gesture_received)
-	pose_client.debug_pose_received.connect(_on_debug_pose_received)
-	pose_client.connection_changed.connect(_on_connection_changed)
+	motion_input_client.gesture_received.connect(_on_gesture_received)
+	motion_input_client.motion_received.connect(_on_motion_received)
+	motion_input_client.pairing_changed.connect(_on_pairing_changed)
+	motion_input_client.connection_changed.connect(_on_connection_changed)
 	_show_loading_step(28.0, "Connecting motion input")
 	_load_defaults()
 	_show_loading_step(48.0, "Preparing sport picker")
@@ -122,6 +131,8 @@ func _build_shell_ui() -> void:
 	_status_badge.add_theme_font_size_override("font_size", 16)
 	layout.add_child(_status_badge)
 
+	_build_pairing_ui()
+
 
 func _section_label(text: String) -> Label:
 	var label := Label.new()
@@ -180,6 +191,7 @@ func _apply_shell_state() -> void:
 		var player_text := "single-player vs AI" if _player_count == 1 else "two-player local"
 		var view_text := "vertical split" if _vertical_split_screen and _player_count == 2 else "single camera"
 		_status_badge.text = "%s - %s - %s" % [_selected_sport.capitalize(), player_text, view_text]
+	_update_pairing_mode_visibility()
 
 
 func _launch_selected_game() -> void:
@@ -249,24 +261,134 @@ func _clear_active_game() -> void:
 
 
 func _on_connection_changed(status: String) -> void:
-	if _active_game != null and _active_game.has_method("handle_pose_connection_status"):
-		_active_game.handle_pose_connection_status(status)
+	if _active_game != null and _active_game.has_method("handle_motion_connection_status"):
+		_active_game.handle_motion_connection_status(status)
 	else:
-		status_label.text = "Pose server: %s" % status
+		status_label.text = "Motion input: %s" % status
 
 
 func _on_game_status_changed(status: String) -> void:
 	status_label.text = status
 
 
-func _on_debug_pose_received(event: Dictionary) -> void:
-	if _active_game != null and _active_game.has_method("handle_debug_pose_event"):
-		_active_game.handle_debug_pose_event(event)
-
-
 func _on_gesture_received(event: Dictionary) -> void:
 	if _active_game != null and _active_game.has_method("handle_gesture_event"):
 		_active_game.handle_gesture_event(event)
+
+
+func _on_motion_received(event: Dictionary) -> void:
+	var player_id := clampi(int(event.get("player_id", 1)), 1, 2)
+	_last_orientation_by_player[player_id] = {
+		"alpha": float(event.get("alpha", 0.0)),
+		"beta": float(event.get("beta", 0.0)),
+		"gamma": float(event.get("gamma", 0.0)),
+	}
+	_update_orientation_label(player_id)
+	if _active_game != null and _active_game.has_method("handle_motion_event"):
+		_active_game.handle_motion_event(event)
+
+
+func _on_pairing_changed(player_id: int, status: String, pairing_url: String, qr_image_url: String) -> void:
+	if _pairing_status_labels.has(player_id):
+		_pairing_status_labels[player_id].text = "Status: %s" % status
+	if _pairing_url_labels.has(player_id):
+		_pairing_url_labels[player_id].text = pairing_url
+	if _pairing_qr_labels.has(player_id):
+		var qr_text := "QR from server" if qr_image_url != "" else "QR placeholder\nOpen URL below"
+		_pairing_qr_labels[player_id].text = qr_text
+	_update_pairing_mode_visibility()
+
+
+func _build_pairing_ui() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "PairingPanel"
+	panel.anchor_left = 0.53
+	panel.anchor_top = 0.06
+	panel.anchor_right = 0.95
+	panel.anchor_bottom = 0.94
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.05, 0.08, 0.11, 0.84), Color(0.76, 0.92, 1.0, 0.88)))
+	shell_root.add_child(panel)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	panel.add_child(layout)
+
+	var title := Label.new()
+	title.text = "Phone Pairing"
+	title.add_theme_font_size_override("font_size", 30)
+	layout.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Scan or open a player URL, allow motion access, then swing the phone. Keyboard fallback: P1 Space/F/B + A/D, P2 U/I/O + J/L."
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_font_size_override("font_size", 14)
+	layout.add_child(subtitle)
+
+	for player_id in [1, 2]:
+		var card := PanelContainer.new()
+		card.name = "Player%dPairing" % player_id
+		card.add_theme_stylebox_override("panel", _compact_panel_style(Color(0.92, 0.96, 0.9, 0.12), Color(0.92, 0.96, 0.9, 0.35)))
+		layout.add_child(card)
+
+		var card_layout := VBoxContainer.new()
+		card_layout.add_theme_constant_override("separation", 6)
+		card.add_child(card_layout)
+
+		var card_title := Label.new()
+		card_title.text = "Player %d phone" % player_id
+		card_title.add_theme_font_size_override("font_size", 20)
+		card_layout.add_child(card_title)
+
+		var qr_label := Label.new()
+		qr_label.text = "QR placeholder\nOpen URL below"
+		qr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		qr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		qr_label.custom_minimum_size = Vector2(190, 78)
+		qr_label.add_theme_stylebox_override("normal", _compact_panel_style(Color(0.97, 0.98, 0.92, 0.92), Color(0.08, 0.12, 0.16, 0.55)))
+		qr_label.add_theme_color_override("font_color", Color(0.06, 0.08, 0.1))
+		card_layout.add_child(qr_label)
+		_pairing_qr_labels[player_id] = qr_label
+
+		var status := Label.new()
+		status.text = "Status: waiting"
+		status.add_theme_font_size_override("font_size", 15)
+		card_layout.add_child(status)
+		_pairing_status_labels[player_id] = status
+
+		var url := Label.new()
+		url.text = "http://127.0.0.1:8766/p%d" % player_id
+		url.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		url.add_theme_font_size_override("font_size", 14)
+		card_layout.add_child(url)
+		_pairing_url_labels[player_id] = url
+
+		var orientation := Label.new()
+		orientation.text = "alpha 0.0  beta 0.0  gamma 0.0"
+		orientation.add_theme_font_size_override("font_size", 14)
+		card_layout.add_child(orientation)
+		_pairing_orientation_labels[player_id] = orientation
+
+
+func _update_pairing_mode_visibility() -> void:
+	for player_id in [1, 2]:
+		if not _pairing_status_labels.has(player_id):
+			continue
+		var active_for_mode: bool = player_id == 1 or _player_count == 2
+		var parent_card: CanvasItem = _pairing_status_labels[player_id].get_parent().get_parent()
+		parent_card.modulate = Color(1, 1, 1, 1) if active_for_mode else Color(1, 1, 1, 0.48)
+		if not active_for_mode:
+			_pairing_status_labels[player_id].text = "Status: inactive until 2P is selected"
+
+
+func _update_orientation_label(player_id: int) -> void:
+	if not _pairing_orientation_labels.has(player_id):
+		return
+	var orientation: Dictionary = _last_orientation_by_player[player_id]
+	_pairing_orientation_labels[player_id].text = "alpha %.1f  beta %.1f  gamma %.1f" % [
+		float(orientation.get("alpha", 0.0)),
+		float(orientation.get("beta", 0.0)),
+		float(orientation.get("gamma", 0.0)),
+	]
 
 
 func _frame_preview_cameras() -> void:
@@ -320,6 +442,15 @@ func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:
 	style.content_margin_right = 24
 	style.content_margin_top = 24
 	style.content_margin_bottom = 24
+	return style
+
+
+func _compact_panel_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := _panel_style(fill, border)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
 	return style
 
 

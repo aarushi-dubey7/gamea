@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3 uid="uid://motion_sports_main"]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
-[ext_resource type="Script" path="res://scripts/PoseClient.gd" id="2_pose"]
+[ext_resource type="Script" path="res://scripts/MotionInputClient.gd" id="2_input"]
 [ext_resource type="Script" path="res://scripts/Shared/GameConfig.gd" id="4_config"]
 [ext_resource type="Script" path="res://scripts/Shared/SplitScreenManager.gd" id="5_split"]
 
@@ -40,8 +40,8 @@ script = ExtResource("1_main")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_main")
 
-[node name="PoseClient" type="Node" parent="."]
-script = ExtResource("2_pose")
+[node name="MotionInputClient" type="Node" parent="."]
+script = ExtResource("2_input")
 
 [node name="GameConfig" type="Node" parent="."]
 script = ExtResource("4_config")
@@ -132,7 +132,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.8, 0.9, 0.96, 1)
 theme_override_font_sizes/font_size = 18
-text = "Loading courts, camera input, and arcade physics"
+text = "Loading courts, phone input, and arcade physics"
 horizontal_alignment = 1
 
 [node name="LoadingBar" type="ProgressBar" parent="LoadingLayer/LoadingContent"]
@@ -145,6 +145,6 @@ show_percentage = false
 [node name="LoadingHint" type="Label" parent="LoadingLayer/LoadingContent"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.82, 0.88, 1)
-text = "Stand back from the camera. Use Space/F/B if webcam permission is not enabled."
+text = "Pair phones from the setup screen. Keyboard fallback stays enabled."
 horizontal_alignment = 1
 autowrap_mode = 3

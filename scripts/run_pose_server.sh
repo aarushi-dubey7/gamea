@@ -10,4 +10,4 @@ elif [[ -x "/Users/family/Documents/gamea/.conda-env/bin/python" ]]; then
 	PYTHON_BIN="/Users/family/Documents/gamea/.conda-env/bin/python"
 fi
 
-"$PYTHON_BIN" -m pose_server.main --simulate
+"$PYTHON_BIN" -m pose_server.main "$@"

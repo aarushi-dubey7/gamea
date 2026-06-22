@@ -1,6 +1,6 @@
-# Pose Server
+# Motion Input Server
 
-This Python process owns webcam capture, pose tracking, gesture recognition, and the local WebSocket event stream used by Godot.
+This Python process hosts phone pairing pages, receives browser device-orientation/device-motion events, normalizes them into game input, and streams events to Godot over WebSocket.
 
 ## Environment
 
@@ -17,29 +17,27 @@ conda env update -p .conda-env -f environment.yml
 .conda-env/bin/python -m pip install -r pose_server/requirements.txt
 ```
 
-Run the simulated gesture server without a webcam:
+Run the phone input server:
+
+```sh
+.conda-env/bin/python -m pose_server.main
+```
+
+Open the printed `http://<lan-ip>:8766/p1` or `/p2` URL on a phone. The page connects back to `ws://<same-host>:8765/phone?player=N` and sends `phone_motion` events plus gesture events such as `serve`, `forehand`, and `backhand`.
+
+Run the simulated gesture source:
 
 ```sh
 .conda-env/bin/python -m pose_server.main --simulate
-# Equivalent explicit form:
-.conda-env/bin/python -m pose_server.main --source simulated
 ```
 
-For the tennis prototype, `--simulate` emits a repeating serve, forehand, and backhand sequence with delays tuned for short rallies against the default AI. The repository helper `scripts/run_pose_server.sh` runs this mode by default, so it is the safest playtest path when camera permission is unavailable.
-
-Run the real webcam pipeline:
+Run the legacy webcam pipeline:
 
 ```sh
-.conda-env/bin/python -m pose_server.main --source camera --camera-index 0
+.conda-env/bin/python -m pose_server.main --webcam
 ```
 
-Force an interactive camera prompt:
-
-```sh
-.conda-env/bin/python -m pose_server.main --select-camera
-```
-
-Run a one-shot camera and pose diagnostic before starting Godot:
+Run a one-shot camera and pose diagnostic before starting webcam mode:
 
 ```sh
 scripts/test_camera_pose.sh 0
@@ -76,11 +74,11 @@ Camera defaults live in `config/game_settings.json`:
 }
 ```
 
-`selection: "user_select"` prompts once at startup and then keeps retrying the selected/default camera if it disconnects or fails to deliver frames. Use `"default"` to skip the prompt. `stream_debug_pose_to_godot` enables `debug_pose` WebSocket events, rate-limited by `debug_pose_hz`.
+Camera settings only apply to the explicit `--webcam` legacy path. `selection: "user_select"` prompts once at startup and then keeps retrying the selected/default camera if it disconnects or fails to deliver frames. Use `"default"` to skip the prompt. `stream_debug_pose_to_godot` enables `debug_pose` WebSocket events, rate-limited by `debug_pose_hz`.
 
 ## macOS Camera Permission
 
-On macOS, the terminal app that launches Python needs Camera permission. If webcam mode reports unavailable cameras or repeated frame failures:
+On macOS, the terminal app that launches Python needs Camera permission for legacy webcam mode. If webcam mode reports unavailable cameras or repeated frame failures:
 
 1. Open System Settings > Privacy & Security > Camera.
 2. Enable the exact app used to start the server, such as Terminal, iTerm, VS Code, Codex, or another launcher.
@@ -94,4 +92,4 @@ If permission was denied before the app appeared in the Camera list, start webca
 .conda-env/bin/python -m pose_server.main --source camera --camera-index 0 --diagnose-camera
 ```
 
-Do not treat simulated mode as proof that the real webcam path works. Real webcam verification requires the diagnostic to report successful frame capture.
+Do not treat simulated or phone-input mode as proof that the real webcam path works. Real webcam verification requires the diagnostic to report successful frame capture.

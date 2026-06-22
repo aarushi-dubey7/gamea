@@ -45,9 +45,11 @@ class GestureEvent:
         return asdict(self)
 
 
-def status_event(status: str) -> dict[str, object]:
-    return {
+def status_event(status: str, **extra: object) -> dict[str, object]:
+    event: dict[str, object] = {
         "type": "status",
         "status": status,
         "server_time": monotonic(),
     }
+    event.update(extra)
+    return event

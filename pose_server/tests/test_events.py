@@ -226,6 +226,8 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
                 "gamma": 45,
                 "gesture": "forehand",
                 "power": 0.9,
+                "accel_strength": 10.5,
+                "rotation_speed": 240,
             },
         )
         motion = await asyncio.wait_for(hub.next_event(), timeout=0.1)
@@ -237,11 +239,15 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
     assert motion["type"] == "phone_motion"
     assert motion["player_id"] == 2
     assert motion["direction"] == 1.0
+    assert motion["accel_strength"] == 10.5
+    assert motion["rotation_speed"] == 240
     assert "gesture" not in motion
     assert gesture["type"] == "gesture"
     assert gesture["sport"] == "tennis"
     assert gesture["player_id"] == 2
     assert gesture["source"] == "phone"
+    assert gesture["accel_strength"] == 10.5
+    assert gesture["rotation_speed"] == 240
 
 
 def test_phone_page_routes_players() -> None:
@@ -249,14 +255,19 @@ def test_phone_page_routes_players() -> None:
     assert player_from_path("/p2", {}) == 2
     assert player_from_path("/", {"player": ["2"]}) == 2
     html = phone_page_html(1, 8765)
+    assert "DeviceMotionEvent" in html
     assert "DeviceOrientationEvent" in html
     assert "Tap Enable Motion to connect." in html
     assert 'result !== "granted"' in html
     assert "Motion permission denied" in html
     assert "motionDenied ? \"Motion denied; gesture buttons connected.\"" in html
-    assert "Motion sensors are blocked; use the drag pad." in html
-    assert "Drag the pad to move" in html
-    assert "updatePad" in html
+    assert "Motion sensors are blocked; use gesture buttons." in html
+    assert "Calibrate" in html
+    assert "classifyTennisSwing" in html
+    assert "accel_strength" in html
+    assert "rotation_speed" in html
+    assert "Drag the pad to move" not in html
+    assert "updatePad" not in html
     assert "connect();" in html
 
 

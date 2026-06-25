@@ -3,11 +3,13 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import socket
 import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from time import monotonic
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -15,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 from .events import GestureEvent, status_event
 
 EventFactory = Callable[[], Awaitable[dict[str, Any]]]
+POSTER_IMAGE_PATH = Path(os.environ.get("MOTION_SPORTS_POSTER_PATH", "/Users/family/Downloads/Wii Poster.jpeg"))
 
 
 def local_network_host() -> str:
@@ -116,7 +119,8 @@ class MotionInputHub:
         alpha = float_value(payload.get("alpha", 0.0))
         beta = float_value(payload.get("beta", 0.0))
         gamma = float_value(payload.get("gamma", 0.0))
-        direction = clamp(float_value(payload.get("direction", gamma / 45.0)), -1.0, 1.0)
+        direction_source = payload.get("direction", payload.get("aim", gamma / 35.0))
+        direction = clamp(float_value(direction_source), -1.0, 1.0)
         state = self.players[player_id]
         state.status = "connected"
         state.alpha = alpha
@@ -133,6 +137,13 @@ class MotionInputHub:
             "direction": direction,
             "power": clamp(float_value(payload.get("power", 0.65)), 0.0, 1.0),
             "confidence": clamp(float_value(payload.get("confidence", 0.85)), 0.0, 1.0),
+            "accel_strength": max(0.0, float_value(payload.get("accel_strength", 0.0))),
+            "rotation_speed": max(0.0, float_value(payload.get("rotation_speed", 0.0))),
+            "tilt_x": float_value(payload.get("tilt_x", gamma)),
+            "tilt_y": float_value(payload.get("tilt_y", beta)),
+            "motion_x": float_value(payload.get("motion_x", 0.0)),
+            "motion_y": float_value(payload.get("motion_y", 0.0)),
+            "motion_z": float_value(payload.get("motion_z", 0.0)),
             "source": "phone",
             "timestamp": monotonic(),
         }
@@ -152,7 +163,14 @@ class MotionInputHub:
                 power=float(motion_event["power"]),
                 direction=float(motion_event["direction"]),
                 confidence=float(motion_event["confidence"]),
-            ).to_dict() | {"source": "phone"}
+            ).to_dict() | {
+                "source": "phone",
+                "accel_strength": float(motion_event["accel_strength"]),
+                "rotation_speed": float(motion_event["rotation_speed"]),
+                "motion_x": float(motion_event["motion_x"]),
+                "motion_y": float(motion_event["motion_y"]),
+                "motion_z": float(motion_event["motion_z"]),
+            }
         return {
             "type": "gesture",
             "sport": sport,
@@ -164,6 +182,11 @@ class MotionInputHub:
             "direction": float(motion_event["direction"]),
             "confidence": float(motion_event["confidence"]),
             "source": "phone",
+            "accel_strength": float(motion_event["accel_strength"]),
+            "rotation_speed": float(motion_event["rotation_speed"]),
+            "motion_x": float(motion_event["motion_x"]),
+            "motion_y": float(motion_event["motion_y"]),
+            "motion_z": float(motion_event["motion_z"]),
             "timestamp": monotonic(),
         }
 
@@ -210,6 +233,9 @@ class PhonePageServer:
                 if parsed.path == "/health":
                     self._send_text("ok", "text/plain")
                     return
+                if parsed.path == "/assets/controller-poster.jpeg" and POSTER_IMAGE_PATH.exists():
+                    self._send_bytes(POSTER_IMAGE_PATH.read_bytes(), "image/jpeg")
+                    return
                 qr_player_id = player_from_qr_path(parsed.path)
                 if qr_player_id is not None:
                     pairing_url = f"http://{pairing_host}:{phone_port}/p{qr_player_id}"
@@ -250,43 +276,146 @@ def phone_page_html(player_id: int, websocket_port: int) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Sports P{player_id}</title>
 <style>
-body {{ margin: 0; font-family: system-ui, sans-serif; background: #101820; color: #f4f7ee; touch-action: manipulation; }}
-main {{ min-height: 100vh; display: grid; gap: 18px; align-content: center; padding: 24px; }}
-h1 {{ margin: 0; font-size: 34px; }}
-.panel {{ border: 1px solid #9fd7ff; border-radius: 8px; padding: 18px; background: #17242d; }}
-.readout {{ font-size: 22px; line-height: 1.5; }}
-button {{ border: 0; border-radius: 8px; padding: 16px; font-size: 18px; font-weight: 700; }}
-.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
-#permission {{ background: #c8f56f; color: #101820; }}
-#pad {{ position: relative; height: 180px; border-radius: 12px; background: #0d151b; border: 1px solid #38586a; overflow: hidden; touch-action: none; }}
-#pad::before {{ content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #38586a; }}
-#pad::after {{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #38586a; }}
-#stick {{ position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; left: 50%; top: 50%; border-radius: 50%; background: #c8f56f; box-shadow: 0 8px 24px rgba(0,0,0,.35); }}
-.hint {{ margin: 8px 0 0; color: #b9c8d0; }}
+* {{ box-sizing: border-box; }}
+:root {{
+  --bg-main: #0d1711;
+  --bg-deep: #07100c;
+  --panel: rgba(10, 25, 18, .88);
+  --panel-soft: rgba(16, 40, 30, .74);
+  --line: rgba(152, 255, 213, .24);
+  --tennis: #c8f56f;
+  --tennis-deep: #48d675;
+  --volley: #66d8ff;
+  --volley-deep: #1f8fff;
+  --text: #f6f8ef;
+  --muted: #bed0c6;
+}}
+body {{ margin: 0; font-family: system-ui, sans-serif; background: var(--bg-main); color: var(--text); touch-action: none; overscroll-behavior: none; }}
+main {{ min-height: 100vh; position: relative; overflow: hidden; background:
+  radial-gradient(circle at 78% 18%, rgba(102, 216, 255, .12), transparent 22rem),
+  radial-gradient(circle at 20% 78%, rgba(200, 245, 111, .14), transparent 20rem),
+  linear-gradient(145deg, #123626 0%, var(--bg-main) 48%, var(--bg-deep) 100%);
+}}
+h1 {{ margin: 0; font-size: clamp(32px, 7vw, 70px); line-height: .95; letter-spacing: 0; }}
+h2 {{ margin: 0; font-size: clamp(28px, 5vw, 54px); letter-spacing: 0; }}
+button {{ border: 0; border-radius: 14px; padding: 14px; font-size: 18px; font-weight: 850; min-height: 56px; letter-spacing: 0; box-shadow: 0 16px 34px rgba(0, 0, 0, .22); }}
+.primary, .tennis-button {{ background: linear-gradient(135deg, var(--tennis), var(--tennis-deep)); color: #07100c; }}
+.secondary, .volley-button {{ background: linear-gradient(135deg, var(--volley), var(--volley-deep)); color: #06111f; }}
+.ghost {{ background: rgba(244,247,238,.08); color: var(--text); border: 1px solid rgba(244,247,238,.25); }}
+.screen {{ min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px; align-items: stretch; }}
+.poster-screen {{ background: linear-gradient(135deg, rgba(8,18,13,.24), rgba(8,18,13,.38)), url('/assets/controller-poster.jpeg'), radial-gradient(circle at 18% 36%, rgba(208, 245, 111, .22), transparent 22rem), var(--bg-main); background-size: cover; background-position: center; padding: 0; }}
+.poster-actions {{ position: absolute; left: 32px; right: 32px; bottom: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; z-index: 2; }}
+.poster-welcome {{ position: absolute; right: 7vw; top: 13vh; z-index: 2; text-align: right; text-shadow: 0 2px 16px rgba(0,0,0,.35); }}
+.poster-welcome p {{ margin: 8px 0 0; font-size: clamp(18px, 3vw, 30px); }}
+.poster-shade {{ position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.06), rgba(0,0,0,.18)); pointer-events: none; }}
+.welcome-copy, .sport-copy, .motion-copy {{ display: grid; align-content: center; gap: 16px; min-height: calc(100vh - 36px); }}
+.actions {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }}
+.actions .primary {{ justify-self: stretch; }}
+.guide-text {{ display: none; color: #cfdbd4; line-height: 1.45; max-width: 560px; }}
+.guide-text.visible {{ display: block; }}
+.sport-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }}
+.sport-screen {{ background:
+  radial-gradient(circle at 22% 18%, rgba(200, 245, 111, .18), transparent 18rem),
+  radial-gradient(circle at 78% 74%, rgba(102, 216, 255, .16), transparent 20rem),
+  linear-gradient(145deg, #143d2c, #0d1711 62%, #07100c); }}
+.sport-copy {{ min-height: calc(100vh - 36px); padding: clamp(18px, 5vw, 56px); border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 24px 60px rgba(0,0,0,.32); }}
+.sport-grid button {{ min-height: 120px; font-size: clamp(22px, 5vw, 40px); }}
+.top-left {{ position: fixed; top: 12px; left: 12px; z-index: 8; min-height: 42px; padding: 10px 12px; font-size: 14px; }}
+.motion-screen {{ grid-template-columns: minmax(270px, 34vw) 1fr; }}
+.setup-panel {{ display: grid; align-content: center; gap: 12px; }}
+.setup-buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
+.setup-buttons .primary {{ grid-column: 1 / -1; }}
+.toggle {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
+.toggle button {{ background: #101820; color: #b9c8d0; border: 1px solid #38586a; }}
+.toggle button.active {{ background: #c8f56f; color: #101820; border-color: #c8f56f; }}
+.fallback-left {{ display: grid; gap: 12px; align-content: stretch; }}
+.move-toggle {{ display: grid; gap: 14px; align-content: center; justify-items: center; min-height: calc(100vh - 96px); padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }}
+.move-toggle label {{ color: var(--text); font-size: 18px; font-weight: 850; }}
+.move-value {{ color: #b9c8d0; font-size: 14px; }}
+.joystick {{ width: min(54vw, 260px); aspect-ratio: 1; position: relative; border-radius: 999px; background:
+  radial-gradient(circle at 50% 50%, rgba(200,245,111,.12), transparent 26%),
+  linear-gradient(145deg, rgba(102,216,255,.12), rgba(200,245,111,.10));
+  border: 1px solid rgba(200,245,111,.42); box-shadow: inset 0 0 40px rgba(0,0,0,.28), 0 20px 50px rgba(0,0,0,.25); touch-action: none; }}
+.joystick::before, .joystick::after {{ content: ""; position: absolute; background: rgba(246,248,239,.18); }}
+.joystick::before {{ left: 50%; top: 12%; bottom: 12%; width: 2px; transform: translateX(-50%); }}
+.joystick::after {{ top: 50%; left: 12%; right: 12%; height: 2px; transform: translateY(-50%); }}
+.joystick-knob {{ position: absolute; width: 36%; aspect-ratio: 1; left: 32%; top: 32%; border-radius: 999px; background: linear-gradient(145deg, var(--tennis), var(--volley)); box-shadow: 0 16px 34px rgba(0,0,0,.36); pointer-events: none; }}
+.buttons {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; align-content: stretch; }}
+.buttons button {{ min-height: 96px; font-size: clamp(20px, 5vw, 34px); background: linear-gradient(145deg, rgba(15, 35, 27, .96), rgba(6, 18, 14, .96)); color: var(--text); border: 1px solid var(--line); }}
+.buttons button[data-gesture="serve"] {{ border-color: rgba(200,245,111,.66); color: var(--tennis); }}
+.buttons button[data-gesture="forehand"], .buttons button[data-gesture="backhand"] {{ border-color: rgba(102,216,255,.62); color: var(--volley); }}
+.buttons button[data-gesture="spike"] {{ border-color: rgba(255,211,61,.62); color: #ffd33d; }}
+.hint {{ margin: 8px 0 0; color: #b9c8d0; font-size: 14px; }}
+.warning {{ color: #ffd479; }}
+.hidden {{ display: none !important; }}
+.motion-pad {{ display: grid; align-content: center; justify-items: center; min-height: calc(100vh - 36px); border: 1px solid #38586a; border-radius: 8px; background: rgba(13,21,27,.88); color: #b9c8d0; text-align: center; padding: 24px; }}
+.motion-pad strong {{ display: block; color: #f4f7ee; font-size: clamp(30px, 8vw, 76px); line-height: 1; margin-bottom: 10px; }}
+.portrait-shade {{ display: none; position: fixed; inset: 0; z-index: 20; background: rgba(4,8,10,.72); color: #f6f8ef; place-items: center; text-align: center; padding: 28px; }}
+.portrait-shade strong {{ display: block; font-size: 32px; margin-bottom: 8px; }}
+@media (orientation: portrait) {{
+  .screen {{ grid-template-columns: 1fr; }}
+  .buttons button {{ min-height: 74px; }}
+  .poster-welcome {{ display: none; }}
+  .poster-screen {{ background: linear-gradient(145deg, #143d2c, #0d1711 62%, #07100c); }}
+  .portrait-shade {{ display: grid; }}
+}}
 </style>
 </head>
 <body>
 <main>
-<h1>Player {player_id}</h1>
-<section class="panel">
-<p id="status">Tap Enable Motion to connect.</p>
-<button id="permission">Enable Motion</button>
+<button id="retryMotion" class="top-left secondary hidden" type="button">Retry Motion</button>
+<button id="fullscreenFloat" class="top-left secondary hidden" style="left: 122px;" type="button">Full Screen</button>
+<section id="welcomeScreen" class="screen poster-screen">
+  <div class="poster-shade"></div>
+  <div class="poster-welcome">
+    <h1>Welcome, Player {player_id}</h1>
+    <p id="status">Controller ready</p>
+  </div>
+  <div id="guideText" class="guide-text poster-welcome" style="top: auto; bottom: 104px;">Controls: tilt to aim, swing to hit, Serve starts the point, Forehand and Backhand are backup stroke buttons, and the joystick moves your character when sensors are unavailable.</div>
+  <div class="poster-actions">
+    <button id="guide" class="ghost" type="button">Guide</button>
+    <button id="continue" class="primary" type="button">Continue</button>
+  </div>
 </section>
-<section class="panel readout">
-<div>Alpha <span id="alpha">0</span></div>
-<div>Beta <span id="beta">0</span></div>
-<div>Gamma <span id="gamma">0</span></div>
+<section id="sportScreen" class="screen sport-screen hidden">
+  <div class="sport-copy">
+    <h2>Choose Sport</h2>
+    <div class="sport-grid">
+      <button id="chooseTennis" class="tennis-button" type="button">Tennis</button>
+      <button id="chooseVolley" class="volley-button" type="button">Volleyball</button>
+    </div>
+  </div>
 </section>
-<section class="panel">
-<div id="pad"><div id="stick"></div></div>
-<p class="hint">Drag the pad to move if motion sensors do not update.</p>
+<section id="motionScreen" class="screen motion-screen hidden">
+  <div id="motionSetup" class="setup-panel">
+    <h2 id="motionTitle">Motion Ready</h2>
+    <p id="motionHelp">Allow motion access, calibrate, and swing the phone.</p>
+    <div id="setupButtons" class="setup-buttons">
+      <button id="permission" class="primary" type="button">Enable Motion</button>
+      <button id="fullscreen" class="secondary" type="button">Full Screen</button>
+      <button id="calibrate" class="secondary" type="button">Calibrate</button>
+    </div>
+    <section id="fallbackPanel" class="hidden">
+      <div class="move-toggle" aria-label="Move character">
+        <label for="joystick">Move Character</label>
+        <div id="joystick" class="joystick" role="application" aria-label="Movement joystick">
+          <div id="joystickKnob" class="joystick-knob"></div>
+        </div>
+        <div id="moveValue" class="move-value">Center</div>
+      </div>
+    </section>
+  </div>
+  <section id="motionPad" class="motion-pad">
+    <div><strong>Motion Ready</strong><span>Swing when the ball reaches you.</span></div>
+  </section>
+  <section id="backupButtons" class="buttons hidden">
+    <button type="button" data-gesture="serve">Serve</button>
+    <button type="button" data-gesture="forehand">Forehand</button>
+    <button type="button" data-gesture="backhand">Backhand</button>
+    <button type="button" data-gesture="spike">Spike</button>
+  </section>
 </section>
-<section class="buttons">
-<button data-gesture="serve">Serve</button>
-<button data-gesture="forehand">Forehand</button>
-<button data-gesture="backhand">Backhand</button>
-<button data-gesture="spike" data-sport="volleyball">Spike</button>
-</section>
+<div class="portrait-shade"><div><strong>Turn Landscape</strong><span>Rotate your phone to play.</span></div></div>
 </main>
 <script>
 const playerId = {player_id};
@@ -295,11 +424,33 @@ let socket;
 let reconnectTimer = 0;
 let reconnectEnabled = false;
 let motionDenied = false;
+let motionEnabled = false;
 let lastSend = 0;
 let lastSwing = 0;
 let orientationSamples = 0;
+let motionSamples = 0;
 let sensorTimer = 0;
+let neutral = null;
+let activeSport = "tennis";
+let fallbackX = 0;
+let fallbackY = 0;
+let pendingMessages = [];
 let latest = {{alpha: 0, beta: 0, gamma: 0}};
+let gravity = {{x: 0, y: 0, z: 0}};
+let lastMotionSample = {{
+  aim: 0,
+  accelStrength: 0,
+  rotationSpeed: 0,
+  ax: 0,
+  ay: 0,
+  az: 0,
+  rot: {{alpha: 0, beta: 0, gamma: 0}}
+}};
+const SMOOTHING = 0.82;
+const STATE_SEND_MS = 55;
+const SWING_COOLDOWN_MS = 550;
+const ACCEL_SWING_THRESHOLD = 5.8;
+const ROTATION_SWING_THRESHOLD = 150;
 function connect() {{
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
   reconnectEnabled = true;
@@ -307,7 +458,8 @@ function connect() {{
   document.getElementById("status").textContent = "Connecting...";
   socket = new WebSocket(wsUrl);
   socket.onopen = () => {{
-    document.getElementById("status").textContent = motionDenied ? "Motion denied; gesture buttons connected." : "Connected";
+    document.getElementById("status").textContent = motionDenied ? "Motion denied; backup buttons connected." : "Connected. Move the phone to play.";
+    flushPendingMessages();
   }};
   socket.onclose = () => {{
     if (!reconnectEnabled) return;
@@ -317,98 +469,327 @@ function connect() {{
   socket.onerror = () => document.getElementById("status").textContent = "Connection failed. Check server and Wi-Fi.";
 }}
 function send(payload) {{
+  const message = JSON.stringify(Object.assign({{type: "phone_motion", player_id: playerId}}, latest, payload));
+  if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) connect();
+  if (!socket || socket.readyState !== WebSocket.OPEN) {{
+    pendingMessages.push(message);
+    pendingMessages = pendingMessages.slice(-8);
+    return;
+  }}
+  socket.send(message);
+}}
+function flushPendingMessages() {{
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify(Object.assign({{type: "phone_motion", player_id: playerId}}, latest, payload)));
+  const messages = pendingMessages;
+  pendingMessages = [];
+  messages.forEach(message => socket.send(message));
 }}
 function updateReadout() {{
-  document.getElementById("alpha").textContent = latest.alpha.toFixed(1);
-  document.getElementById("beta").textContent = latest.beta.toFixed(1);
-  document.getElementById("gamma").textContent = latest.gamma.toFixed(1);
+  if (motionSamples > 0 && motionEnabled && !motionDenied) {{
+    showFallbackControls(false);
+    document.getElementById("retryMotion").classList.add("hidden");
+    document.getElementById("motionTitle").textContent = "Motion Live";
+    document.getElementById("motionHelp").textContent = "Swing when the ball reaches you.";
+  }}
 }}
 function motionPayload(extra = {{}}) {{
+  const relative = relativeOrientation();
   return Object.assign({{
-    direction: Math.max(-1, Math.min(1, latest.gamma / 45)),
+    alpha: relative.alpha,
+    beta: relative.beta,
+    gamma: relative.gamma,
+    aim: lastMotionSample.aim,
+    direction: lastMotionSample.aim,
+    tilt_x: relative.gamma,
+    tilt_y: relative.beta,
+    accel_strength: lastMotionSample.accelStrength,
+    rotation_speed: lastMotionSample.rotationSpeed,
+    motion_x: lastMotionSample.ax,
+    motion_y: lastMotionSample.ay,
+    motion_z: lastMotionSample.az,
     power: 0.65,
     confidence: 0.8
   }}, extra);
 }}
 function sendGesture(gesture, sport = "tennis", power = 0.78) {{
+  connect();
   send(motionPayload({{gesture, sport, power, confidence: 0.92}}));
+}}
+function sendFallbackMove(x, y) {{
+  fallbackX = x;
+  fallbackY = y;
+  lastMotionSample.aim = clamp(x, -1, 1);
+  send(motionPayload({{
+    beta: y * 24,
+    gamma: x * 35,
+    aim: x,
+    direction: x,
+    tilt_x: x * 35,
+    tilt_y: y * 24,
+    confidence: 0.9
+  }}));
+}}
+function relativeOrientation() {{
+  if (!neutral) return latest;
+  return {{
+    alpha: normalizeDegrees(latest.alpha - neutral.alpha),
+    beta: latest.beta - neutral.beta,
+    gamma: latest.gamma - neutral.gamma
+  }};
+}}
+function updateAimFromOrientation() {{
+  const relative = relativeOrientation();
+  lastMotionSample.aim = clamp(relative.gamma / 35, -1, 1);
 }}
 window.addEventListener("deviceorientation", event => {{
   orientationSamples += 1;
   latest = {{alpha: event.alpha || 0, beta: event.beta || 0, gamma: event.gamma || 0}};
+  updateAimFromOrientation();
   updateReadout();
   const now = Date.now();
-  if (now - lastSend > 60) {{
+  if (now - lastSend > STATE_SEND_MS) {{
     lastSend = now;
     send(motionPayload());
   }}
 }});
 window.addEventListener("devicemotion", event => {{
+  motionSamples += 1;
+  const raw = event.accelerationIncludingGravity || event.acceleration || {{}};
   const rr = event.rotationRate || {{}};
-  const maxRate = Math.max(Math.abs(rr.alpha || 0), Math.abs(rr.beta || 0), Math.abs(rr.gamma || 0));
+  gravity.x = SMOOTHING * gravity.x + (1 - SMOOTHING) * (raw.x || 0);
+  gravity.y = SMOOTHING * gravity.y + (1 - SMOOTHING) * (raw.y || 0);
+  gravity.z = SMOOTHING * gravity.z + (1 - SMOOTHING) * (raw.z || 0);
+  const ax = (raw.x || 0) - gravity.x;
+  const ay = (raw.y || 0) - gravity.y;
+  const az = (raw.z || 0) - gravity.z;
+  const accelStrength = Math.sqrt(ax * ax + ay * ay + az * az);
+  const rotationSpeed = Math.sqrt(
+    (rr.alpha || 0) ** 2 +
+    (rr.beta || 0) ** 2 +
+    (rr.gamma || 0) ** 2
+  );
+  lastMotionSample = {{
+    aim: lastMotionSample.aim,
+    accelStrength,
+    rotationSpeed,
+    ax,
+    ay,
+    az,
+    rot: {{alpha: rr.alpha || 0, beta: rr.beta || 0, gamma: rr.gamma || 0}}
+  }};
+  updateReadout();
   const now = Date.now();
-  if (maxRate > 180 && now - lastSwing > 650) {{
+  if (now - lastSend > STATE_SEND_MS) {{
+    lastSend = now;
+    send(motionPayload());
+  }}
+  if ((accelStrength > ACCEL_SWING_THRESHOLD || rotationSpeed > ROTATION_SWING_THRESHOLD) && now - lastSwing > SWING_COOLDOWN_MS) {{
     lastSwing = now;
-    const gesture = latest.beta < -35 ? "serve" : (latest.gamma >= 0 ? "forehand" : "backhand");
-    sendGesture(gesture, "tennis", Math.max(0.45, Math.min(1, maxRate / 540)));
+    const classified = activeSport === "volleyball" ? classifyVolleyballSwing(lastMotionSample) : classifyTennisSwing(lastMotionSample);
+    send(motionPayload({{
+      gesture: classified.type,
+      sport: activeSport,
+      power: classified.power,
+      confidence: classified.confidence
+    }}));
   }}
 }});
 document.getElementById("permission").addEventListener("click", async () => {{
-  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
-    const result = await DeviceOrientationEvent.requestPermission();
-    if (result !== "granted") {{
-      motionDenied = true;
-      document.getElementById("status").textContent = "Motion permission denied. Gesture buttons can still connect.";
-      connect();
-      return;
+  await beginMotionSetup();
+}});
+document.getElementById("calibrate").addEventListener("click", () => {{
+  neutral = {{...latest}};
+  gravity = {{x: 0, y: 0, z: 0}};
+  updateAimFromOrientation();
+  updateReadout();
+  send(motionPayload({{confidence: 0.9}}));
+  document.getElementById("status").textContent = "Calibrated";
+}});
+document.getElementById("fullscreen").addEventListener("click", async () => {{
+  await toggleFullscreen();
+}});
+document.getElementById("fullscreenFloat").addEventListener("click", async () => {{
+  await toggleFullscreen();
+}});
+async function toggleFullscreen() {{
+  try {{
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {{
+      await document.documentElement.requestFullscreen();
+      if (screen.orientation && screen.orientation.lock) {{
+        await screen.orientation.lock("landscape").catch(() => {{}});
+      }}
+      document.getElementById("status").textContent = "Full screen enabled.";
+    }} else if (document.exitFullscreen) {{
+      await document.exitFullscreen();
+      document.getElementById("status").textContent = "Full screen exited.";
     }}
+  }} catch (error) {{
+    document.getElementById("status").textContent = "Full screen is not available in this browser.";
   }}
-  motionDenied = false;
-  document.getElementById("status").textContent = "Motion enabled, connecting...";
+}}
+document.getElementById("continue").addEventListener("click", () => showScreen("sport"));
+document.getElementById("guide").addEventListener("click", () => {{
+  document.getElementById("guideText").classList.toggle("visible");
+}});
+document.getElementById("chooseTennis").addEventListener("click", async () => {{
+  setSport("tennis");
+  showScreen("motion");
+  await beginMotionSetup();
+}});
+document.getElementById("chooseVolley").addEventListener("click", async () => {{
+  setSport("volleyball");
+  showScreen("motion");
+  await beginMotionSetup();
+}});
+document.getElementById("retryMotion").addEventListener("click", async () => {{
+  document.getElementById("retryMotion").classList.add("hidden");
+  await beginMotionSetup();
+}});
+async function beginMotionSetup() {{
   connect();
+  document.getElementById("motionTitle").textContent = "Starting Motion";
+  document.getElementById("motionHelp").textContent = "Accept motion access if your browser asks.";
+  try {{
+    await requestMotionPermission();
+  }} catch (error) {{
+    motionDenied = true;
+    document.getElementById("status").textContent = "Motion permission denied. Backup buttons are connected.";
+    document.getElementById("motionTitle").textContent = "Backup Controls";
+    document.getElementById("motionHelp").textContent = "Use full screen, move on the left, and stroke buttons on the right.";
+    document.getElementById("retryMotion").classList.remove("hidden");
+    showFallbackControls(true);
+    return;
+  }}
+  neutral = {{...latest}};
+  gravity = {{x: 0, y: 0, z: 0}};
+  motionDenied = false;
+  motionEnabled = true;
+  showFallbackControls(false);
+  document.getElementById("status").textContent = "Motion enabled. Swing the phone.";
+  document.getElementById("motionTitle").textContent = "Motion Ready";
+  document.getElementById("motionHelp").textContent = "Calibrate if your aim feels off.";
   clearTimeout(sensorTimer);
   sensorTimer = setTimeout(() => {{
-    if (orientationSamples === 0) {{
-      document.getElementById("status").textContent = "Connected. Motion sensors are blocked; use the drag pad.";
+    if (orientationSamples === 0 && motionSamples === 0) {{
+      document.getElementById("status").innerHTML = `<span class="warning">No sensor events received.</span> Use backup controls or retry motion.`;
+      document.getElementById("motionTitle").textContent = "Backup Controls";
+      document.getElementById("motionHelp").textContent = "Use full screen, move on the left, and stroke buttons on the right.";
+      document.getElementById("retryMotion").classList.remove("hidden");
+      showFallbackControls(true);
     }}
   }}, 1800);
-}});
+}}
+async function requestMotionPermission() {{
+  if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {{
+    document.getElementById("status").innerHTML = `<span class="warning">This browser may block motion sensors on insecure HTTP.</span> Trying anyway...`;
+  }}
+  const requests = [];
+  if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") {{
+    requests.push(DeviceMotionEvent.requestPermission());
+  }}
+  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {{
+    requests.push(DeviceOrientationEvent.requestPermission());
+  }}
+  const results = await Promise.all(requests);
+  if (results.some(result => result !== "granted")) {{
+    throw new Error("Motion permission denied");
+  }}
+}}
+function classifyTennisSwing(sample) {{
+  const power = clamp(sample.accelStrength / 18 + sample.rotationSpeed / 800, 0, 1);
+  const relative = relativeOrientation();
+  if (relative.beta < -38 && sample.ay < -2) {{
+    return {{type: "serve", power: Math.max(0.5, power), confidence: 0.75}};
+  }}
+  if (sample.rot.gamma > 80 || sample.ax > 4) {{
+    return {{type: "forehand", power, confidence: 0.85}};
+  }}
+  if (sample.rot.gamma < -80 || sample.ax < -4) {{
+    return {{type: "backhand", power, confidence: 0.85}};
+  }}
+  return {{type: relative.gamma >= 0 ? "forehand" : "backhand", power, confidence: 0.65}};
+}}
+function classifyVolleyballSwing(sample) {{
+  const power = clamp(sample.accelStrength / 16 + sample.rotationSpeed / 850, 0, 1);
+  if (sample.ay > 4 || relativeOrientation().beta > 18) {{
+    return {{type: "bump", power: Math.max(0.45, power), confidence: 0.76}};
+  }}
+  if (sample.ay < -4 || sample.rotationSpeed > 210) {{
+    return {{type: "spike", power: Math.max(0.55, power), confidence: 0.82}};
+  }}
+  return {{type: "spike", power, confidence: 0.68}};
+}}
 document.querySelectorAll("[data-gesture]").forEach(button => {{
-  button.addEventListener("click", () => sendGesture(button.dataset.gesture, button.dataset.sport || "tennis"));
+  button.addEventListener("click", () => {{
+    const gesture = button.dataset.gesture;
+    const sport = gesture === "spike" ? "volleyball" : activeSport;
+    sendGesture(gesture, sport);
+  }});
 }});
-const pad = document.getElementById("pad");
-const stick = document.getElementById("stick");
-function updatePad(clientX, clientY) {{
-  const rect = pad.getBoundingClientRect();
-  const x = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
-  const y = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
-  stick.style.left = `${{50 + x * 42}}%`;
-  stick.style.top = `${{50 + y * 42}}%`;
-  latest.gamma = x * 45;
-  latest.beta = y * 32 - 8;
-  updateReadout();
-  send(motionPayload({{direction: x, confidence: 0.9}}));
+const joystick = document.getElementById("joystick");
+const joystickKnob = document.getElementById("joystickKnob");
+let joystickPointer = null;
+function setJoystickFromEvent(event) {{
+  const rect = joystick.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const radius = rect.width * 0.38;
+  const dx = clamp(event.clientX - centerX, -radius, radius);
+  const dy = clamp(event.clientY - centerY, -radius, radius);
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > radius ? radius / distance : 1;
+  const x = (dx * scale) / radius;
+  const y = (dy * scale) / radius;
+  joystickKnob.style.left = `${{32 + x * 32}}%`;
+  joystickKnob.style.top = `${{32 + y * 32}}%`;
+  document.getElementById("moveValue").textContent =
+    Math.abs(x) < 0.18 && Math.abs(y) < 0.18 ? "Center" :
+    `${{y < -0.25 ? "Forward " : y > 0.25 ? "Back " : ""}}${{x < -0.18 ? "Left" : x > 0.18 ? "Right" : ""}}`.trim();
+  sendFallbackMove(x, -y);
 }}
-function resetPad() {{
-  stick.style.left = "50%";
-  stick.style.top = "50%";
-  latest.gamma = 0;
-  latest.beta = 0;
-  updateReadout();
-  send(motionPayload({{direction: 0, confidence: 0.75}}));
+function resetJoystick() {{
+  joystickPointer = null;
+  joystickKnob.style.left = "32%";
+  joystickKnob.style.top = "32%";
+  document.getElementById("moveValue").textContent = "Center";
+  sendFallbackMove(0, 0);
 }}
-pad.addEventListener("pointerdown", event => {{
-  pad.setPointerCapture(event.pointerId);
-  connect();
-  updatePad(event.clientX, event.clientY);
+joystick.addEventListener("pointerdown", event => {{
+  joystickPointer = event.pointerId;
+  joystick.setPointerCapture(event.pointerId);
+  setJoystickFromEvent(event);
 }});
-pad.addEventListener("pointermove", event => {{
-  if (event.buttons) updatePad(event.clientX, event.clientY);
+joystick.addEventListener("pointermove", event => {{
+  if (joystickPointer !== event.pointerId) return;
+  setJoystickFromEvent(event);
 }});
-pad.addEventListener("pointerup", resetPad);
-pad.addEventListener("pointercancel", resetPad);
+joystick.addEventListener("pointerup", resetJoystick);
+joystick.addEventListener("pointercancel", resetJoystick);
+function setSport(sport) {{
+  activeSport = sport;
+}}
+function showFallbackControls(show) {{
+  document.getElementById("fallbackPanel").classList.toggle("hidden", !show);
+  document.getElementById("backupButtons").classList.toggle("hidden", !show);
+  document.getElementById("motionPad").classList.toggle("hidden", show);
+  document.getElementById("setupButtons").classList.toggle("hidden", show);
+  document.getElementById("fullscreenFloat").classList.toggle("hidden", !show);
+  document.getElementById("motionSetup").classList.toggle("fallback-left", show);
+}}
+function showScreen(screen) {{
+  document.getElementById("welcomeScreen").classList.toggle("hidden", screen !== "welcome");
+  document.getElementById("sportScreen").classList.toggle("hidden", screen !== "sport");
+  document.getElementById("motionScreen").classList.toggle("hidden", screen !== "motion");
+}}
+function clamp(value, min, max) {{
+  return Math.max(min, Math.min(max, value));
+}}
+function normalizeDegrees(value) {{
+  let result = value;
+  while (result > 180) result -= 360;
+  while (result < -180) result += 360;
+  return result;
+}}
 </script>
 </body>
 </html>"""

@@ -226,6 +226,11 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
                 "gamma": 45,
                 "gesture": "forehand",
                 "power": 0.9,
+                "accel_strength": 10.5,
+                "rotation_speed": 240,
+                "motion_x": 3.2,
+                "motion_y": -1.4,
+                "motion_z": 0.7,
             },
         )
         motion = await asyncio.wait_for(hub.next_event(), timeout=0.1)
@@ -237,11 +242,21 @@ def test_motion_hub_turns_phone_payload_into_motion_and_gesture_events() -> None
     assert motion["type"] == "phone_motion"
     assert motion["player_id"] == 2
     assert motion["direction"] == 1.0
+    assert motion["accel_strength"] == 10.5
+    assert motion["rotation_speed"] == 240
+    assert motion["motion_x"] == 3.2
+    assert motion["motion_y"] == -1.4
+    assert motion["motion_z"] == 0.7
     assert "gesture" not in motion
     assert gesture["type"] == "gesture"
     assert gesture["sport"] == "tennis"
     assert gesture["player_id"] == 2
     assert gesture["source"] == "phone"
+    assert gesture["accel_strength"] == 10.5
+    assert gesture["rotation_speed"] == 240
+    assert gesture["motion_x"] == 3.2
+    assert gesture["motion_y"] == -1.4
+    assert gesture["motion_z"] == 0.7
 
 
 def test_phone_page_routes_players() -> None:
@@ -249,14 +264,54 @@ def test_phone_page_routes_players() -> None:
     assert player_from_path("/p2", {}) == 2
     assert player_from_path("/", {"player": ["2"]}) == 2
     html = phone_page_html(1, 8765)
+    assert "DeviceMotionEvent" in html
     assert "DeviceOrientationEvent" in html
-    assert "Tap Enable Motion to connect." in html
+    assert "Welcome, Player 1" in html
+    assert 'id="welcomeScreen"' in html
+    assert "url('/assets/controller-poster.jpeg')" in html
+    assert "Controller ready" in html
+    assert "Play like a pro" not in html
+    assert 'id="sportScreen" class="screen sport-screen hidden"' in html
+    assert 'id="motionScreen" class="screen motion-screen hidden"' in html
+    assert "Choose Sport" in html
+    assert "Turn Landscape" in html
+    assert "Continue" in html
     assert 'result !== "granted"' in html
     assert "Motion permission denied" in html
-    assert "motionDenied ? \"Motion denied; gesture buttons connected.\"" in html
-    assert "Motion sensors are blocked; use the drag pad." in html
-    assert "Drag the pad to move" in html
-    assert "updatePad" in html
+    assert "backup buttons connected" in html
+    assert "No sensor events received." in html
+    assert "Calibrate" in html
+    assert "Full Screen" in html
+    assert "requestFullscreen" in html
+    assert "classifyTennisSwing" in html
+    assert "classifyVolleyballSwing" in html
+    assert "Promise.all(requests)" in html
+    assert "accel_strength" in html
+    assert "rotation_speed" in html
+    assert "motion_x" in html
+    assert 'id="fallbackPanel" class="hidden"' in html
+    assert 'id="backupButtons" class="buttons hidden"' in html
+    assert 'id="setupButtons"' in html
+    assert "beginMotionSetup" in html
+    assert "sendFallbackMove" in html
+    assert 'id="joystick" class="joystick"' in html
+    assert 'id="joystickKnob" class="joystick-knob"' in html
+    assert 'id="moveToggle" type="range"' not in html
+    assert 'data-move=' not in html
+    assert "sportTennis" not in html
+    assert "sportVolley" not in html
+    assert 'id="retryMotion" class="top-left secondary hidden"' in html
+    assert 'id="fullscreenFloat" class="top-left secondary hidden"' in html
+    assert "showFallbackControls(true)" in html
+    assert "showFallbackControls(false)" in html
+    assert "<strong>Beta</strong>" not in html
+    assert "<strong>Gamma</strong>" not in html
+    assert "<strong>Aim</strong>" not in html
+    assert "<strong>Swing</strong>" not in html
+    assert "<strong>Gyro</strong>" not in html
+    assert "<strong>State</strong>" not in html
+    assert "Drag the pad to move" not in html
+    assert "updatePad" not in html
     assert "connect();" in html
 
 

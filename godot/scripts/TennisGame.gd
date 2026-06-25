@@ -11,11 +11,11 @@ const COURT_WIDTH := 8.0
 const NET_Z := 0.0
 const PLAYER_Z := 7.0
 const AI_Z := -7.0
-const COLOR_COURT := Color(0.08, 0.35, 0.61)
-const COLOR_SERVICE_BOX := Color(0.11, 0.42, 0.72)
-const COLOR_OUTER_FLOOR := Color(0.27, 0.66, 0.42)
-const COLOR_RUNOFF := Color(0.15, 0.74, 0.88)
-const COLOR_BACKDROP := Color(0.35, 0.52, 0.95)
+const COLOR_COURT := Color(0.02, 0.55, 0.94)
+const COLOR_SERVICE_BOX := Color(0.06, 0.67, 1.0)
+const COLOR_OUTER_FLOOR := Color(0.18, 0.76, 0.70)
+const COLOR_RUNOFF := Color(0.48, 0.82, 1.0)
+const COLOR_BACKDROP := Color(0.17, 0.42, 0.86)
 const COLOR_SKY_SHADOW := Color(0.05, 0.18, 0.24)
 const COLOR_LINE := Color(0.94, 0.96, 0.9)
 const COLOR_NET := Color(0.07, 0.08, 0.1, 0.58)
@@ -53,6 +53,9 @@ const PLAYER_REACH_LOW_Y := 0.55
 const PLAYER_REACH_HIGH_Y := 3.1
 const PHONE_LATERAL_DEADZONE := 0.08
 const PHONE_DEPTH_RANGE := 2.0
+const PHONE_AUTO_SWING_ACCEL := 5.8
+const PHONE_AUTO_SWING_ROTATION := 150.0
+const PHONE_AUTO_SWING_COOLDOWN_MSEC := 520
 
 var _ball: MeshInstance3D
 var _ball_body: RigidBody3D
@@ -77,6 +80,7 @@ var _last_ball_position := SERVE_POSITION
 var _ai_return_count := 0
 var _last_left_tap_seconds := -10.0
 var _last_right_tap_seconds := -10.0
+var _last_phone_auto_swing_msec_by_player := {1: 0, 2: 0}
 var _selected_avatar := {}
 var _last_hitter_side := SIDE_PLAYER
 var _last_faulting_side := 0
@@ -154,10 +158,15 @@ func handle_motion_event(event: Dictionary) -> void:
 	var beta := float(event.get("beta", 0.0))
 	var gamma := float(event.get("gamma", 0.0))
 	var direction: float = clamp(float(event.get("direction", gamma / 45.0)), -1.0, 1.0)
+	var accel_strength := float(event.get("accel_strength", 0.0))
+	var rotation_speed := float(event.get("rotation_speed", 0.0))
+	var motion_x := float(event.get("motion_x", 0.0))
 	_set_aim(player_id, direction)
 	if player_id == 1:
 		_apply_phone_player_target(direction, beta)
-	_last_motion_summary = "P%d a %.0f b %.0f g %.0f" % [player_id, alpha, beta, gamma]
+	_last_motion_summary = "P%d a %.0f b %.0f g %.0f swing %.1f rot %.0f" % [player_id, alpha, beta, gamma, accel_strength, rotation_speed]
+	if not event.has("gesture"):
+		_maybe_apply_phone_motion_swing(player_id, direction, beta, motion_x, accel_strength, rotation_speed)
 	_emit_status(_last_feedback)
 
 
@@ -708,6 +717,30 @@ func _apply_phone_player_target(direction: float, beta: float) -> void:
 	_player_target.x = clamp(lateral * PLAYER_X_LIMIT, -PLAYER_X_LIMIT, PLAYER_X_LIMIT)
 	var depth_offset: float = clamp((beta + 8.0) / 36.0, -1.0, 1.0) * PHONE_DEPTH_RANGE
 	_player_target.z = clamp(PLAYER_Z + 1.0 + depth_offset, PLAYER_Z_MIN, PLAYER_Z_MAX)
+
+
+func _maybe_apply_phone_motion_swing(player_id: int, direction: float, beta: float, motion_x: float, accel_strength: float, rotation_speed: float) -> void:
+	if accel_strength < PHONE_AUTO_SWING_ACCEL and rotation_speed < PHONE_AUTO_SWING_ROTATION:
+		return
+	var now := Time.get_ticks_msec()
+	var last_msec := int(_last_phone_auto_swing_msec_by_player.get(player_id, 0))
+	if now - last_msec < PHONE_AUTO_SWING_COOLDOWN_MSEC:
+		return
+	_last_phone_auto_swing_msec_by_player[player_id] = now
+	var power: float = clamp(accel_strength / 15.0 + rotation_speed / 800.0, 0.35, 1.0)
+	var gesture := "serve" if _state == STATE_SERVE_READY and beta < -28.0 else ("forehand" if motion_x >= 0.0 else "backhand")
+	handle_gesture_event({
+		"type": "gesture",
+		"sport": "tennis",
+		"player_id": player_id,
+		"gesture": gesture,
+		"phase": "completed",
+		"hand": "right",
+		"power": power,
+		"direction": direction,
+		"confidence": 0.78,
+		"source": "phone_motion",
+	})
 
 
 func _set_state(next_state: String) -> void:
